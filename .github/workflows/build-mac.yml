@@ -29,7 +29,9 @@ jobs:
         run: npm run build
 
       - name: Package macOS Installers (PKG, DMG, ZIP)
-        run: npx electron-builder --mac pkg dmg zip --arm64 --x64 --publish never
+        run: |
+          npx electron-builder --mac pkg dmg zip --arm64 --publish never
+          npx electron-builder --mac pkg dmg zip --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
