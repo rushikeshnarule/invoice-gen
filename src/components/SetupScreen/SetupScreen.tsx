@@ -85,6 +85,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const invoiceCtx = useContext(InvoiceContext);
   const restorePreviousSession = invoiceCtx?.restorePreviousSession;
   const importOfflineBackup = invoiceCtx?.importOfflineBackup;
+  const isHydratingMemory = Boolean(invoiceCtx?.isHydratingMemory);
 
   // Mode: 'wizard' (Start New Setup) vs 'restore' (Load Previous Memory)
   const [activeTab, setActiveTab] = useState<'wizard' | 'restore'>('wizard');
@@ -335,6 +336,22 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
 
     return () => clearInterval(timer);
   }, [isInitializing, formData, isUS, onComplete, stepDelayMs, INITIALIZATION_STEPS.length]);
+
+  if (isHydratingMemory) {
+    return (
+      <div className="flex h-dvh w-full items-center justify-center bg-slate-50 p-4 font-sans">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-lg">
+          <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+            <RiLoader4Line className="size-6 animate-spin" />
+          </div>
+          <h2 className="text-base font-bold text-slate-900">Restoring Workstation</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Loading your invoices, business profile, and settings...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // ─────────────────────────────────────────────────────────────────────────────
   // LOADING / INITIALIZATION SCREEN VIEW (Clean Mobile & Desktop Workstation)

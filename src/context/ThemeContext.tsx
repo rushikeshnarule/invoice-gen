@@ -4,7 +4,12 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import type { ThemeOptions, ThemePreset } from '../types';
 import { resolveOptions } from '../themes';
-import { saveSystemMemory } from '../services/systemStorage';
+import {
+  saveSystemMemory,
+  getDesktopSystemMemorySync,
+  SYSTEM_MEMORY_HYDRATED_EVENT,
+  type SystemThemeSettings,
+} from '../services/systemStorage';
 
 interface ThemeContextValue {
   // Current theme
@@ -57,9 +62,21 @@ function saveToStorage(key: string, value: unknown) {
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentThemeId, setCurrentThemeId] = useState<string>(
-    () => loadFromStorage<{ themeId: string }>(STORAGE_KEY, { themeId: 'classic' }).themeId
+  const [syncThemeSettings] = useState<SystemThemeSettings | null>(
+    () => getDesktopSystemMemorySync()?.themeSettings || null
   );
+
+  const [currentThemeId, setCurrentThemeId] = useState<string>(() => {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      return loadFromStorage<{ themeId: string }>(STORAGE_KEY, { themeId: 'classic' }).themeId;
+    }
+    if (syncThemeSettings?.currentThemeId) {
+      saveToStorage(STORAGE_KEY, { themeId: syncThemeSettings.currentThemeId });
+      return syncThemeSettings.currentThemeId;
+    }
+    return 'classic';
+  });
 
   const [userOptionsByTheme, setUserOptionsByTheme] = useState<Record<string, Partial<ThemeOptions>>>(() => {
     try {
@@ -77,6 +94,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return { [cur]: parsed };
         }
       }
+      if (syncThemeSettings?.optionsByTheme && typeof syncThemeSettings.optionsByTheme === 'object') {
+        saveToStorage(THEME_OPTIONS_MAP_KEY, syncThemeSettings.optionsByTheme);
+        return syncThemeSettings.optionsByTheme;
+      }
       return {};
     } catch {
       return {};
@@ -84,13 +105,29 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
 
   const [presets, setPresets] = useState<ThemePreset[]>(() => {
-    const loaded = loadFromStorage<ThemePreset[]>(PRESETS_KEY, []);
-    return Array.isArray(loaded) ? loaded : [];
+    const raw = localStorage.getItem(PRESETS_KEY);
+    if (raw) {
+      const loaded = loadFromStorage<ThemePreset[]>(PRESETS_KEY, []);
+      return Array.isArray(loaded) ? loaded : [];
+    }
+    if (Array.isArray(syncThemeSettings?.presets)) {
+      saveToStorage(PRESETS_KEY, syncThemeSettings.presets);
+      return syncThemeSettings.presets;
+    }
+    return [];
   });
 
   const [clientDefaults, setClientDefaults] = useState<Record<string, string>>(() => {
-    const loaded = loadFromStorage<Record<string, string>>(CLIENT_DEFAULTS_KEY, {});
-    return loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded : {};
+    const raw = localStorage.getItem(CLIENT_DEFAULTS_KEY);
+    if (raw) {
+      const loaded = loadFromStorage<Record<string, string>>(CLIENT_DEFAULTS_KEY, {});
+      return loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded : {};
+    }
+    if (syncThemeSettings?.clientDefaults && typeof syncThemeSettings.clientDefaults === 'object') {
+      saveToStorage(CLIENT_DEFAULTS_KEY, syncThemeSettings.clientDefaults);
+      return syncThemeSettings.clientDefaults;
+    }
+    return {};
   });
 
   const getOptionsForTheme = useCallback((themeId: string): ThemeOptions => {
@@ -108,7 +145,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const syncToSystemMemory = useCallback(
-    (themeId: string, optionsMap: Record<string, Partial<ThemeOptions>>, currentPresets: ThemePreset[]) => {
+    (
+      themeId: string,
+      optionsMap: Record<string, Partial<ThemeOptions>>,
+      currentPresets: ThemePreset[],
+      currentClientDefaults: Record<string, string>
+    ) => {
       try {
         const rawInvoices = localStorage.getItem('offline-software-invoices-v2');
         const rawBusiness = localStorage.getItem('offline-software-business-profile-v2');
@@ -125,6 +167,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               currentThemeId: themeId,
               optionsByTheme: optionsMap,
               presets: currentPresets,
+              clientDefaults: currentClientDefaults,
             },
           });
         }
@@ -134,6 +177,33 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     []
   );
+
+  // Sync theme state if system memory is asynchronously hydrated after initial boot
+  useEffect(() => {
+    const handleMemoryHydrated = (event: Event) => {
+      const themeSettings = (event as CustomEvent<{ themeSettings?: SystemThemeSettings }>).detail?.themeSettings;
+      if (!themeSettings) return;
+      if (themeSettings.currentThemeId) {
+        setCurrentThemeId(themeSettings.currentThemeId);
+        saveToStorage(STORAGE_KEY, { themeId: themeSettings.currentThemeId });
+      }
+      if (themeSettings.optionsByTheme && typeof themeSettings.optionsByTheme === 'object') {
+        setUserOptionsByTheme(themeSettings.optionsByTheme);
+        saveToStorage(THEME_OPTIONS_MAP_KEY, themeSettings.optionsByTheme);
+      }
+      if (Array.isArray(themeSettings.presets)) {
+        setPresets(themeSettings.presets);
+        saveToStorage(PRESETS_KEY, themeSettings.presets);
+      }
+      if (themeSettings.clientDefaults && typeof themeSettings.clientDefaults === 'object') {
+        setClientDefaults(themeSettings.clientDefaults);
+        saveToStorage(CLIENT_DEFAULTS_KEY, themeSettings.clientDefaults);
+      }
+    };
+
+    window.addEventListener(SYSTEM_MEMORY_HYDRATED_EVENT, handleMemoryHydrated);
+    return () => window.removeEventListener(SYSTEM_MEMORY_HYDRATED_EVENT, handleMemoryHydrated);
+  }, []);
 
   // Persist theme settings cleanly outside state updaters (safe under StrictMode and rapid toggles)
   const hasHydratedRef = useRef(false);
@@ -145,12 +215,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     saveToStorage(STORAGE_KEY, { themeId: currentThemeId });
     saveToStorage(THEME_OPTIONS_MAP_KEY, userOptionsByTheme);
     saveToStorage(PRESETS_KEY, presets);
+    saveToStorage(CLIENT_DEFAULTS_KEY, clientDefaults);
 
     const timer = window.setTimeout(() => {
-      syncToSystemMemory(currentThemeId, userOptionsByTheme, presets);
+      syncToSystemMemory(currentThemeId, userOptionsByTheme, presets, clientDefaults);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [currentThemeId, userOptionsByTheme, presets, syncToSystemMemory]);
+  }, [currentThemeId, userOptionsByTheme, presets, clientDefaults, syncToSystemMemory]);
 
   const setThemeId = useCallback((id: string) => {
     setCurrentThemeId(id);

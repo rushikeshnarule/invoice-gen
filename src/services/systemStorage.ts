@@ -10,17 +10,23 @@ import type { BusinessInfo, BankDetails, ClientInfo, ProductItem } from '../type
 import type { InvoiceRecord } from '../utils/initialOfflineData';
 import { isDemoInvoice } from '../utils/initialOfflineData';
 
+export const SYSTEM_MEMORY_HYDRATED_EVENT = 'invoice-gen:system-memory-hydrated';
+
+export interface SystemThemeSettings {
+  currentThemeId?: string;
+  optionsByTheme?: Record<string, any>;
+  presets?: any[];
+  clientDefaults?: Record<string, string>;
+}
+
 export interface SystemStorageDatabase {
   invoices: InvoiceRecord[];
   businessProfile: BusinessInfo & { bankDetails: BankDetails };
   clients: ClientInfo[];
   products?: ProductItem[];
   hasCompletedSetup: boolean;
-  themeSettings?: {
-    currentThemeId?: string;
-    optionsByTheme?: Record<string, any>;
-    presets?: any[];
-  };
+  themeSettings?: SystemThemeSettings;
+  sequenceCounters?: Record<string, number>;
   licenseData?: any;
   updatedAt: string;
   version: number;
@@ -40,6 +46,65 @@ const STORAGE_BUSINESS_KEY = 'offline-software-business-profile-v2';
 const STORAGE_CLIENTS_KEY = 'offline-software-clients-v2';
 const STORAGE_PRODUCTS_KEY = 'offline-software-products-v1';
 const STORAGE_SETUP_KEY = 'offline-software-setup-completed-v1';
+const STORAGE_SEQUENCE_COUNTERS_KEY = 'invoice-sequence-counters';
+
+export function hasMeaningfulSystemMemory(
+  db: Partial<SystemStorageDatabase> | null | undefined
+): db is SystemStorageDatabase {
+  if (!db || typeof db !== 'object') return false;
+  if (db.hasCompletedSetup === true) return true;
+
+  const hasRealInvoices =
+    Array.isArray(db.invoices) &&
+    db.invoices.some((inv) => inv && typeof inv === 'object' && !isDemoInvoice(inv));
+  if (hasRealInvoices) return true;
+
+  const hasRealClients =
+    Array.isArray(db.clients) &&
+    db.clients.some(
+      (c) =>
+        c &&
+        typeof c === 'object' &&
+        typeof c.name === 'string' &&
+        c.name.trim().length > 0 &&
+        !c.name.includes('Apex Infotech')
+    );
+  if (hasRealClients) return true;
+
+  const hasRealProducts =
+    Array.isArray(db.products) &&
+    db.products.some((p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim().length > 0);
+  if (hasRealProducts) return true;
+
+  const bizName = db.businessProfile?.name?.trim() || '';
+  if (bizName && bizName !== 'My Business' && !bizName.includes('Apex Infotech')) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Synchronously reads persistent workstation memory from Electron main-process IPC.
+ * Returns null in web/mobile browsers or when no prior database exists.
+ */
+export function getDesktopSystemMemorySync(): SystemStorageDatabase | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const desktop = (window as unknown as {
+      invoiceDesktop?: {
+        getSystemMemorySync?: () => SystemStorageDatabase | null;
+      };
+    }).invoiceDesktop;
+    if (typeof desktop?.getSystemMemorySync !== 'function') {
+      return null;
+    }
+    const db = desktop.getSystemMemorySync();
+    return hasMeaningfulSystemMemory(db) ? db : null;
+  } catch {
+    return null;
+  }
+}
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -152,6 +217,12 @@ export async function loadSystemMemory(): Promise<SystemStorageDatabase | null> 
     // Electron server not available (e.g. pure browser)
   }
 
+  // 2. Check synchronous Electron IPC bridge if local HTTP backend is unavailable
+  const syncDb = getDesktopSystemMemorySync();
+  if (syncDb) {
+    return syncDb;
+  }
+
   // Fallback to localStorage
   try {
     const rawInvoices = localStorage.getItem(STORAGE_INVOICES_KEY);
@@ -159,6 +230,7 @@ export async function loadSystemMemory(): Promise<SystemStorageDatabase | null> 
     const rawClients = localStorage.getItem(STORAGE_CLIENTS_KEY);
     const rawProducts = localStorage.getItem(STORAGE_PRODUCTS_KEY);
     const rawSetup = localStorage.getItem(STORAGE_SETUP_KEY);
+    const rawCounters = localStorage.getItem(STORAGE_SEQUENCE_COUNTERS_KEY);
 
     if (rawBusiness || rawInvoices || rawProducts) {
       return {
@@ -167,6 +239,7 @@ export async function loadSystemMemory(): Promise<SystemStorageDatabase | null> 
         clients: rawClients ? JSON.parse(rawClients) : [],
         products: rawProducts ? JSON.parse(rawProducts) : [],
         hasCompletedSetup: rawSetup === 'true',
+        sequenceCounters: rawCounters ? JSON.parse(rawCounters) : undefined,
         updatedAt: new Date().toISOString(),
         version: 2,
       };
@@ -189,11 +262,8 @@ export function saveSystemMemory(
     clients: ClientInfo[];
     products?: ProductItem[];
     hasCompletedSetup: boolean;
-    themeSettings?: {
-      currentThemeId?: string;
-      optionsByTheme?: Record<string, any>;
-      presets?: any[];
-    };
+    themeSettings?: SystemThemeSettings;
+    sequenceCounters?: Record<string, number>;
   },
   immediate = false
 ): void {
@@ -206,6 +276,9 @@ export function saveSystemMemory(
       localStorage.setItem(STORAGE_PRODUCTS_KEY, JSON.stringify(payload.products));
     }
     localStorage.setItem(STORAGE_SETUP_KEY, JSON.stringify(payload.hasCompletedSetup));
+    if (payload.sequenceCounters) {
+      localStorage.setItem(STORAGE_SEQUENCE_COUNTERS_KEY, JSON.stringify(payload.sequenceCounters));
+    }
     if (payload.themeSettings) {
       if (payload.themeSettings.currentThemeId) {
         localStorage.setItem('invoice-theme-settings', JSON.stringify({ themeId: payload.themeSettings.currentThemeId }));
@@ -215,6 +288,9 @@ export function saveSystemMemory(
       }
       if (payload.themeSettings.presets) {
         localStorage.setItem('invoice-theme-presets', JSON.stringify(payload.themeSettings.presets));
+      }
+      if (payload.themeSettings.clientDefaults) {
+        localStorage.setItem('invoice-client-theme-defaults', JSON.stringify(payload.themeSettings.clientDefaults));
       }
     }
   } catch (e) {

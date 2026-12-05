@@ -19,6 +19,7 @@ import {
   saveUpdatePreferences,
   installUpdate,
   isDesktopEnvironment,
+  isDesktopPortable,
   runInAppUpdate,
 } from "@/services/updateService";
 
@@ -71,6 +72,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   const { platform } = detectPlatform();
   const isDesktop = isDesktopEnvironment();
+  const isPortable = isDesktopPortable();
 
   const handleSkipVersion = () => {
     saveUpdatePreferences({ dismissedVersion: release.version });
@@ -121,7 +123,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   };
 
   const asarAsset = release?.assets.find((a) => a.name.toLowerCase().endsWith(".asar"));
-  const recommendedAsset = (isDesktop && asarAsset) ? asarAsset : release?.recommendedAsset;
+  const recommendedAsset = (isDesktop && !isPortable && asarAsset) ? asarAsset : release?.recommendedAsset;
 
   return createPortal(
     <div

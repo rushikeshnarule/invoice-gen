@@ -4,6 +4,17 @@ All notable changes to **Invoice Gen** are documented in this file.
 
 ---
 
+## [1.5.3] - 2026-12-05
+
+### 🛡️ Seamless APK-Style In-Place Updates (Zero Re-Setup, 100% Data Preserved)
+* **Unconditional Synchronous Desktop Memory Hydration (`electron/main.cjs`, `electron/preload.cjs`, `InvoiceContext.tsx`, `ThemeContext.tsx`)**: Added synchronous Electron IPC (`desktop:get-system-memory-sync`) and unconditional `loadSystemMemory()` recovery on startup so updates, NSIS installs, loopback port changes (`48721`), or cleared Chromium storage NEVER dump returning users back onto `SetupScreen` and NEVER overwrite `Documents/Invoice Gen Data/database.json` with blank startup state.
+* **Complete Theme & Sequence Preservation**: `ThemeContext` now persists and restores `currentThemeId`, per-theme `optionsByTheme`, saved `presets`, `clientDefaults`, and invoice sequence counters across upgrades, and syncs live whenever system memory hydrates.
+* **True In-Place `.asar` Hot-Swaps & Portable Detection**: Set `disableAsarIntegrity: true` in `package.json` so `.asar` hot-swaps never break embedded ASAR integrity checks on Windows or macOS, added elevated single-file copy fallback for UAC-protected `Program Files` installs (without launching a Setup wizard), re-signs ad-hoc macOS bundles after `.asar` replacement, and routes Portable Windows builds directly to portable `.exe` upgrades (`desktop:is-portable-sync`).
+* **NSIS Upgrade Data Protection**: Disabled `deleteAppDataOnUninstall` in `package.json`, added `/KEEP_APP_DATA` & `--updated` flags to updater launches, and retries preferred port `48721` briefly across update restarts to preserve Chromium web storage origins.
+* **Android Sync (`versionCode 9` / `versionName "1.5.3"`)**: Synced Android package metadata and OTA updater agent string with the same package ID and signing identity so APK updates upgrade seamlessly in-place with zero data loss.
+
+---
+
 ## [1.5.2] - 2026-12-05
 
 ### 🎨 Theme Layout, HSN/SAC Column & Dynamic UPI QR Code Stability

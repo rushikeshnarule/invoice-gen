@@ -52,7 +52,7 @@ export function getAppVersion(): string {
   if (typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__) {
     return String(__APP_VERSION__).replace(/^v/i, "").trim();
   }
-  return "1.5.2";
+  return "1.5.3";
 }
 
 export const CURRENT_APP_VERSION = getAppVersion();
@@ -124,18 +124,31 @@ export function detectPlatform(): { platform: "windows" | "macos" | "android" | 
   return { platform: "web" };
 }
 
+export function isDesktopPortable(): boolean {
+  return typeof window !== "undefined" && Boolean((window as unknown as { invoiceDesktop?: { isPortable?: boolean } }).invoiceDesktop?.isPortable);
+}
+
 /**
  * Identifies the best direct download asset for the user's platform.
- * Prioritizes high-speed in-app update packages (.asar) on desktop
- * so users can update seamlessly without re-running setup installers.
+ * Prioritizes high-speed in-app update packages (.asar) on installed desktop
+ * so users can update seamlessly like an APK without re-running setup installers,
+ * and prioritizes the portable .exe when running in Portable mode.
  */
 export function getRecommendedAsset(assets: ReleaseAsset[]): ReleaseAsset | null {
   const isDesktop = isDesktopEnvironment();
+  const isPortable = isDesktopPortable();
   const { platform, arch } = detectPlatform();
 
-  // 1. For Desktop (Electron runtime, Windows or macOS), strictly prioritize seamless in-app update bundle (.asar)
+  if (platform === "windows" && isPortable) {
+    const portable = assets.find(
+      (a) => !a.name.toLowerCase().includes("setup") && a.name.toLowerCase().endsWith(".exe")
+    );
+    if (portable) return portable;
+  }
+
+  // 1. For Installed Desktop (Electron runtime, Windows or macOS), strictly prioritize seamless in-app update bundle (.asar)
   // This updates the workstation in-place without running setup or installer wizards
-  if (isDesktop || platform === "windows" || platform === "macos") {
+  if ((isDesktop && !isPortable) || (!isDesktop && (platform === "windows" || platform === "macos"))) {
     const updateAsar = assets.find(
       (a) => a.name.toLowerCase().endsWith(".asar") && a.name.toLowerCase().includes("update")
     ) || assets.find((a) => a.name.toLowerCase().endsWith(".asar"));

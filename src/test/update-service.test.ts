@@ -48,11 +48,28 @@ describe("Update Service Suite", () => {
       expect(asset?.downloadUrl).toBeTruthy();
     });
 
-    it("prioritizes seamless .asar in-app update bundle on desktop", () => {
-      const asset = getRecommendedAsset(mockAssetsWithAsar);
-      expect(asset).toBeTruthy();
-      expect(asset?.name).toBe("Invoice-Gen-Update-1.5.0.asar");
-      expect(asset?.downloadUrl).toBe("https://example.com/update.asar");
+    it("prioritizes seamless .asar in-app update bundle on installed desktop and portable .exe when portable", () => {
+      (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop = {
+        isDesktop: true,
+        isPortable: false,
+        platform: "win32",
+      };
+      const installedAsset = getRecommendedAsset(mockAssetsWithAsar);
+      expect(installedAsset).toBeTruthy();
+      expect(installedAsset?.name).toBe("Invoice-Gen-Update-1.5.0.asar");
+      expect(installedAsset?.downloadUrl).toBe("https://example.com/update.asar");
+
+      (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop = {
+        isDesktop: true,
+        isPortable: true,
+        platform: "win32",
+      };
+      const portableAsset = getRecommendedAsset(mockAssetsWithAsar);
+      expect(portableAsset).toBeTruthy();
+      expect(portableAsset?.name).toBe("Invoice Gen 1.5.0.exe");
+      expect(portableAsset?.downloadUrl).toBe("https://example.com/portable.exe");
+
+      delete (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop;
     });
   });
 

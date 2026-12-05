@@ -148,21 +148,90 @@ function getStoragePaths() {
   return { dataDir, dbFile, backupsDir };
 }
 
+function hasMeaningfulSystemDatabase(parsed) {
+  if (!parsed || typeof parsed !== 'object') return false;
+  if (parsed.hasCompletedSetup === true) return true;
+
+  const hasRealInvoices =
+    Array.isArray(parsed.invoices) &&
+    parsed.invoices.some((inv) => {
+      if (!inv || typeof inv !== 'object') return false;
+      const client = String(inv.clientName || inv.data?.client?.name || '');
+      return !String(inv.id || '').startsWith('demo-') && !client.includes('Apex Infotech');
+    });
+  if (hasRealInvoices) return true;
+
+  const hasRealClients =
+    Array.isArray(parsed.clients) &&
+    parsed.clients.some((c) => c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim().length > 0 && !c.name.includes('Apex Infotech'));
+  if (hasRealClients) return true;
+
+  const hasRealProducts =
+    Array.isArray(parsed.products) &&
+    parsed.products.some((p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim().length > 0);
+  if (hasRealProducts) return true;
+
+  const bizName = parsed.businessProfile?.name ? String(parsed.businessProfile.name).trim() : '';
+  return Boolean(bizName && bizName !== 'My Business' && !bizName.includes('Apex Infotech'));
+}
+
+function readSystemDatabaseSync() {
+  try {
+    const { dbFile } = getStoragePaths();
+    if (!fs.existsSync(dbFile)) return null;
+    const raw = fs.readFileSync(dbFile, 'utf8');
+    const parsed = safeJsonParse(raw, null);
+    if (!hasMeaningfulSystemDatabase(parsed)) return null;
+    return {
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      businessProfile: parsed.businessProfile || null,
+      clients: Array.isArray(parsed.clients) ? parsed.clients : [],
+      products: Array.isArray(parsed.products) ? parsed.products : [],
+      hasCompletedSetup: true,
+      themeSettings: parsed.themeSettings || undefined,
+      sequenceCounters: parsed.sequenceCounters || undefined,
+      updatedAt: parsed.updatedAt || new Date().toISOString(),
+      version: parsed.version || 2,
+    };
+  } catch (err) {
+    console.warn('Failed to synchronously hydrate system database:', err && err.message ? err.message : err);
+    return null;
+  }
+}
+
+function isRunningPortable() {
+  return Boolean(process.env.PORTABLE_EXECUTABLE_FILE || process.env.PORTABLE_EXECUTABLE_DIR);
+}
+
+async function canBindLoopbackPort(port) {
+  return new Promise((resolve, reject) => {
+    const testServer = http.createServer();
+    testServer.listen(port, '127.0.0.1', () => {
+      const p = testServer.address().port;
+      testServer.close(() => resolve(p));
+    });
+    testServer.on('error', (err) => {
+      try { testServer.close(); } catch {}
+      reject(err);
+    });
+  });
+}
+
 async function findAvailablePort(startPort) {
-  for (let port = startPort; port <= 65535; port++) {
+  // If restarting right after an update, allow brief TIME_WAIT teardown on preferred port
+  for (let retry = 0; retry < 8; retry++) {
     try {
-      const availablePort = await new Promise((resolve, reject) => {
-        const testServer = http.createServer();
-        testServer.listen(port, '127.0.0.1', () => {
-          const p = testServer.address().port;
-          testServer.close(() => resolve(p));
-        });
-        testServer.on('error', (err) => {
-          try { testServer.close(); } catch {}
-          reject(err);
-        });
-      });
-      return availablePort;
+      return await canBindLoopbackPort(startPort);
+    } catch {
+      if (retry < 7) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+  }
+
+  for (let port = startPort + 1; port <= 65535; port++) {
+    try {
+      return await canBindLoopbackPort(port);
     } catch {
       // Port in use, proceed to next port in sequence
     }
@@ -780,9 +849,15 @@ async function createWindow() {
   });
 }
 
-// ─── Session Token IPC (Sandboxed Preload Bridge) ──────────────────────────
+// ─── Session Token & Sync Hydration IPC (Sandboxed Preload Bridge) ──────────
 ipcMain.on('desktop:get-session-token-sync', (event) => {
   event.returnValue = sessionAuthToken;
+});
+ipcMain.on('desktop:is-portable-sync', (event) => {
+  event.returnValue = isRunningPortable();
+});
+ipcMain.on('desktop:get-system-memory-sync', (event) => {
+  event.returnValue = readSystemDatabaseSync();
 });
 ipcMain.handle('desktop:get-session-token', () => sessionAuthToken);
 
@@ -1304,8 +1379,16 @@ ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
       }
 
       if (isWin && targetAsar) {
+        if (isRunningPortable()) {
+          return {
+            success: false,
+            error: 'Portable executable cannot apply temporary .asar hot-swap; switching to portable update.',
+          };
+        }
+
         // Windows updater: detached helper script waits for parent process tree to exit,
-        // copies updated app.asar into place, relaunches application, and cleans up.
+        // copies updated app.asar into place (using UAC only if Program Files blocks normal writes),
+        // relaunches application directly, and cleans up.
         const updaterBat = path.join(os.tmpdir(), `invoice-gen-update-${Date.now()}.cmd`);
         const appExe = process.execPath;
         const parentPid = process.pid;
@@ -1329,18 +1412,23 @@ set RETRY=0
 set /a RETRY+=1
 copy /y "%NEW_ASAR%" "%TARGET_ASAR%" >nul 2>&1
 if not errorlevel 1 goto DONE
-if !RETRY! geq 30 goto FAILED
+if !RETRY! geq 12 goto TRY_ELEVATED
 ping -n 2 127.0.0.1 >nul
 goto RETRY_LOOP
 
+:TRY_ELEVATED
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { $q = [char]34; $arg = '/c copy /y ' + $q + $env:NEW_ASAR + $q + ' ' + $q + $env:TARGET_ASAR + $q; $p = Start-Process -FilePath cmd.exe -ArgumentList $arg -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }" >nul 2>&1
+if not errorlevel 1 goto DONE
+goto FAILED
+
 :DONE
 del /f /q "%NEW_ASAR%" >nul 2>&1
-start "" "%APP_EXE%"
+start "" "%APP_EXE%" --updated
 (goto) 2>nul & del "%~f0"
 exit /b 0
 
 :FAILED
-start "" "%APP_EXE%"
+start "" "%APP_EXE%" --updated
 (goto) 2>nul & del "%~f0"
 exit /b 1
 `;
@@ -1386,13 +1474,16 @@ for i in {1..30}; do
   if cp -f "$NEW_ASAR" "$TARGET_ASAR" 2>/dev/null; then
     rm -f "$NEW_ASAR"
     xattr -dr com.apple.quarantine "$APP_BUNDLE" 2>/dev/null || true
+    if codesign -dv "$APP_BUNDLE" 2>&1 | grep -q "Signature=adhoc"; then
+      codesign --force --deep --sign - "$APP_BUNDLE" 2>/dev/null || true
+    fi
     UPDATED=1
     break
   fi
   sleep 1
 done
 
-open "$APP_BUNDLE"
+open "$APP_BUNDLE" --args --updated
 rm -f "$0"
 if [ "$UPDATED" -eq 1 ]; then
   exit 0
@@ -1423,11 +1514,11 @@ exit 1
       const cleanAppExe = appExe.replace(/"/g, '');
 
       const launchBlock = isSetup
-        ? `:: Launch Setup installer silently and wait for completion
-start "" /wait "%INSTALLER%" /S
+        ? `:: Launch Setup installer silently (preserving AppData and user memory) and wait for completion
+start "" /wait "%INSTALLER%" /S /KEEP_APP_DATA
 
 :: Relaunch updated application
-start "" "%APP_EXE%"
+start "" "%APP_EXE%" --updated
 
 :: Cleanup Setup installer and script
 del /f /q "%INSTALLER%" >nul 2>&1`

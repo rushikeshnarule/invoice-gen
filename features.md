@@ -1,6 +1,6 @@
 # Product Features & Functional Capabilities — Invoice Gen
 
-**Invoice Gen** (Active Release: **v1.5.1.2**) is a commercial offline invoice and billing workstation designed for high-speed, zero-cloud invoicing across Windows, macOS, Android, and Web.
+**Invoice Gen** (Active Release: **v1.5.3**) is a commercial offline invoice and billing workstation designed for high-speed, zero-cloud invoicing across Windows, macOS, Android, and Web.
 
 ---
 
@@ -119,12 +119,12 @@
   - Detect update → Download inside the app with real-time percentage, byte count, and download speed progress bar → Install seamlessly → Relaunch on new version.
   - Zero browser redirects, zero manual file hunting, zero external download managers.
 - **Windows Desktop:**
-  - Prioritizes high-speed `.asar` hot-reload bundle directly in-place (~29 MB) over full installer executables.
+  - Prioritizes high-speed `.asar` hot-reload bundle directly in-place (~31 MB) over full installer executables, preserving AppData and bypassing onboarding automatically via synchronous `Documents/Invoice Gen Data/database.json` hydration (with automatic portable `.exe` routing in Portable mode).
   - Enforces `app.requestSingleInstanceLock()` and `second-instance` focus handling to prevent duplicate background instances.
   - Detached helper batch script force-terminates parent process tree (`taskkill /f /pid %PARENT_PID%` and `taskkill /f /t /im "Invoice Gen.exe"`) prior to file replacement or `/S` silent setup execution, completely eliminating "the app is already running in background" lock errors.
-  - NSIS installer configured with `customInit` and `customUnInit` process termination macros via `build/installer.nsh`.
+  - NSIS installer preserves `%APPDATA%` (`deleteAppDataOnUninstall: false`) and runs `customCheckAppRunning` / `customInit` / `customUnInit` process termination macros via `build/installer.nsh`.
 - **macOS Desktop:**
-  - Direct `.asar` hot-reload inside `Invoice Gen.app/Contents/Resources/` followed by automated bundle relaunch.
+  - Direct `.asar` hot-reload inside `Invoice Gen.app/Contents/Resources/` with ad-hoc signature refresh and automated `.dmg`/`.pkg` fallback.
   - Helper shell script force-terminates parent PID and app instances before file copy or installer execution.
 - **Android Mobile:**
   - Native background download stream via `HttpURLConnection` with multi-hop HTTP/HTTPS redirect traversal (supporting GitHub Releases CDN redirects).

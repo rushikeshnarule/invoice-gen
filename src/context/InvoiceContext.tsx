@@ -2,7 +2,7 @@
 // Persistent offline storage for desktop PC software.
 // Stores real commercial invoices, client profiles, and business settings locally.
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import type { BusinessInfo, BankDetails, ClientInfo, InvoiceRenderData, LineItem, ProductItem } from '../types';
 import type {
   InvoiceRecord,
@@ -19,9 +19,65 @@ import {
 import { recalculate } from '../utils/buildRenderData';
 import { getUSStateTaxRate } from '../utils/usTax';
 import { extractStateCode } from '../utils/gst';
-import { loadSystemMemory, saveSystemMemory } from '../services/systemStorage';
+import {
+  loadSystemMemory,
+  saveSystemMemory,
+  getDesktopSystemMemorySync,
+  hasMeaningfulSystemMemory,
+  SYSTEM_MEMORY_HYDRATED_EVENT,
+  type SystemStorageDatabase,
+} from '../services/systemStorage';
 
 const STORAGE_SEQUENCE_COUNTERS_KEY = 'invoice-sequence-counters';
+
+function hydrateLocalStorageFromSystemDb(
+  sysDb: SystemStorageDatabase,
+  appVersion: string,
+  keys: {
+    invoices: string;
+    business: string;
+    clients: string;
+    products: string;
+    setup: string;
+    version: string;
+  }
+): void {
+  try {
+    if (Array.isArray(sysDb.invoices)) {
+      localStorage.setItem(keys.invoices, JSON.stringify(sysDb.invoices));
+    }
+    if (sysDb.businessProfile && typeof sysDb.businessProfile === 'object') {
+      localStorage.setItem(keys.business, JSON.stringify(sysDb.businessProfile));
+    }
+    if (Array.isArray(sysDb.clients)) {
+      localStorage.setItem(keys.clients, JSON.stringify(sysDb.clients));
+    }
+    if (Array.isArray(sysDb.products)) {
+      localStorage.setItem(keys.products, JSON.stringify(sysDb.products));
+    }
+    if (sysDb.sequenceCounters && typeof sysDb.sequenceCounters === 'object') {
+      localStorage.setItem(STORAGE_SEQUENCE_COUNTERS_KEY, JSON.stringify(sysDb.sequenceCounters));
+    }
+    if (sysDb.themeSettings) {
+      if (sysDb.themeSettings.currentThemeId) {
+        localStorage.setItem('invoice-theme-settings', JSON.stringify({ themeId: sysDb.themeSettings.currentThemeId }));
+      }
+      if (sysDb.themeSettings.optionsByTheme) {
+        localStorage.setItem('invoice-theme-options-map', JSON.stringify(sysDb.themeSettings.optionsByTheme));
+      }
+      if (Array.isArray(sysDb.themeSettings.presets)) {
+        localStorage.setItem('invoice-theme-presets', JSON.stringify(sysDb.themeSettings.presets));
+      }
+      if (sysDb.themeSettings.clientDefaults && typeof sysDb.themeSettings.clientDefaults === 'object') {
+        localStorage.setItem('invoice-client-theme-defaults', JSON.stringify(sysDb.themeSettings.clientDefaults));
+      }
+    }
+    localStorage.setItem(keys.setup, JSON.stringify(true));
+    localStorage.setItem(keys.version, appVersion);
+  } catch {
+    // ignore storage quota / private mode issues
+  }
+}
 
 export function getTodayLocalDateString(): string {
   const d = new Date();
@@ -154,6 +210,7 @@ interface InvoiceContextValue {
 
   // Setup & Onboarding
   hasCompletedSetup: boolean;
+  isHydratingMemory?: boolean;
   completeSetup: (
     profile: Partial<BusinessInfo & { bankDetails?: Partial<BankDetails> }>,
     options?: { cleanLedger?: boolean; isSkip?: boolean }
@@ -292,14 +349,41 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return [];
   });
 
+  const [syncHydratedDb] = useState<SystemStorageDatabase | null>(() => {
+    const desktopDb = getDesktopSystemMemorySync();
+    if (!desktopDb || !hasMeaningfulSystemMemory(desktopDb)) {
+      return null;
+    }
+    const existingSetup = loadFromStorage(STORAGE_SETUP_KEY, () => null);
+    const existingBiz = loadFromStorage<{ name?: string } | null>(STORAGE_BUSINESS_KEY, () => null);
+    const hasLocalRealBiz = Boolean(
+      existingBiz?.name &&
+        existingBiz.name.trim().length > 0 &&
+        existingBiz.name !== 'My Business' &&
+        !existingBiz.name.includes('Apex Infotech')
+    );
+    if (!existingSetup || !hasLocalRealBiz) {
+      hydrateLocalStorageFromSystemDb(desktopDb, CURRENT_APP_VERSION, {
+        invoices: STORAGE_INVOICES_KEY,
+        business: STORAGE_BUSINESS_KEY,
+        clients: STORAGE_CLIENTS_KEY,
+        products: STORAGE_PRODUCTS_KEY,
+        setup: STORAGE_SETUP_KEY,
+        version: STORAGE_APP_VERSION_KEY,
+      });
+    }
+    return desktopDb;
+  });
+
+  const [appliedSyncHydration, setAppliedSyncHydration] = useState<boolean>(() => !syncHydratedDb);
+
   const [hasCompletedSetup, setHasCompletedSetup] = useState<boolean>(() => {
+    const isCompleted = loadFromStorage(STORAGE_SETUP_KEY, () => null);
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') {
-      const isCompleted = loadFromStorage(STORAGE_SETUP_KEY, () => null);
-      return Boolean(isCompleted);
+      return Boolean(isCompleted || syncHydratedDb);
     }
     const savedVersion = localStorage.getItem(STORAGE_APP_VERSION_KEY);
-    const isCompleted = loadFromStorage(STORAGE_SETUP_KEY, () => null);
-    if (!isCompleted) {
+    if (!isCompleted && !syncHydratedDb) {
       return false;
     }
     if (savedVersion !== CURRENT_APP_VERSION) {
@@ -310,75 +394,133 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return true;
   });
 
-  const [activeInvoiceId, setActiveInvoiceId] = useState<string | null>(null);
+  const [isHydratingMemory, setIsHydratingMemory] = useState<boolean>(() => {
+    const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+    if (isTestEnv || hasCompletedSetup) return false;
+    const isAndroid =
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { invoiceAndroid?: { isAndroidApp?: () => boolean } }).invoiceAndroid?.isAndroidApp?.());
+    return typeof window !== 'undefined' && !isAndroid;
+  });
 
-  // Hydrate from desktop PC system storage (Documents/Invoice Gen Data/database.json) if available
+  const [activeInvoiceId, setActiveInvoiceId] = useState<string | null>(null);
+  const manualResetRef = useRef<boolean>(false);
+
+  const applySystemDatabase = useCallback((sysDb: SystemStorageDatabase) => {
+    const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+    if (sysDb.businessProfile && sysDb.businessProfile.name && sysDb.businessProfile.name.trim().length > 0) {
+      if (!sysDb.businessProfile.name.includes('Apex Infotech')) {
+        setBusinessProfile((prev) => ({
+          ...prev,
+          ...sysDb.businessProfile,
+          bankDetails: {
+            ...prev.bankDetails,
+            ...(sysDb.businessProfile?.bankDetails || {}),
+          },
+        }));
+      }
+    }
+
+    if (Array.isArray(sysDb.invoices)) {
+      const cleanInvoices = (isTestEnv ? sysDb.invoices : sysDb.invoices.filter((inv) => !isDemoInvoice(inv)))
+        .map((inv) => {
+          if (!inv?.data) return inv;
+          const cleanData = recalculate(inv.data);
+          return {
+            ...inv,
+            status: cleanData.status,
+            total: cleanData.grandTotalRounded,
+            data: cleanData,
+          };
+        });
+      setInvoices(cleanInvoices);
+    }
+
+    if (Array.isArray(sysDb.clients)) {
+      setClients(isTestEnv ? sysDb.clients : sysDb.clients.filter((c) => !isDemoClient(c)));
+    }
+
+    if (Array.isArray(sysDb.products)) {
+      setProducts(
+        sysDb.products
+          .filter((p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim().length > 0)
+          .map((p) => normalizeProductItem(p))
+      );
+    }
+
+    hydrateLocalStorageFromSystemDb(sysDb, CURRENT_APP_VERSION, {
+      invoices: STORAGE_INVOICES_KEY,
+      business: STORAGE_BUSINESS_KEY,
+      clients: STORAGE_CLIENTS_KEY,
+      products: STORAGE_PRODUCTS_KEY,
+      setup: STORAGE_SETUP_KEY,
+      version: STORAGE_APP_VERSION_KEY,
+    });
+
+    if (sysDb.themeSettings && typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(
+          new CustomEvent(SYSTEM_MEMORY_HYDRATED_EVENT, {
+            detail: { themeSettings: sysDb.themeSettings },
+          })
+        );
+      } catch {}
+    }
+
+    setHasCompletedSetup(true);
+  }, []);
+
+  // Synchronously commit pre-loaded desktop IPC memory before first browser paint
+  useLayoutEffect(() => {
+    if (!syncHydratedDb || appliedSyncHydration || hasJustCompletedSetupRef.current || manualResetRef.current) {
+      return;
+    }
+    applySystemDatabase(syncHydratedDb);
+    setAppliedSyncHydration(true);
+  }, [syncHydratedDb, appliedSyncHydration, applySystemDatabase]);
+
+  // Unconditionally hydrate from persistent desktop system storage (Documents/Invoice Gen Data/database.json)
+  // even if localStorage or AppData was wiped or loopback port shifted across an update
   useEffect(() => {
-    if (!hasCompletedSetup) return;
-    if (hasJustCompletedSetupRef.current) {
-      // Do not overwrite fresh setup session with stale disk data
+    if (hasJustCompletedSetupRef.current || manualResetRef.current) {
+      setIsHydratingMemory(false);
       return;
     }
 
     const cancelledRef = { current: false };
-    loadSystemMemory().then((sysDb) => {
-      if (cancelledRef.current || !sysDb) return;
-      if (sysDb.businessProfile && sysDb.businessProfile.name && sysDb.businessProfile.name.trim().length > 0) {
-        if (!sysDb.businessProfile.name.includes('Apex Infotech')) {
-          setBusinessProfile((prev) => ({
-            ...prev,
-            ...sysDb.businessProfile,
-            bankDetails: {
-              ...prev.bankDetails,
-              ...(sysDb.businessProfile?.bankDetails || {}),
-            },
-          }));
+    loadSystemMemory()
+      .then((sysDb) => {
+        if (cancelledRef.current || !sysDb || manualResetRef.current) return;
+        if (!hasMeaningfulSystemMemory(sysDb)) return;
+        applySystemDatabase(sysDb);
+        setAppliedSyncHydration(true);
+      })
+      .finally(() => {
+        if (!cancelledRef.current) {
+          setIsHydratingMemory(false);
         }
-      }
-      if (Array.isArray(sysDb.invoices)) {
-        const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-        const cleanInvoices = (isTestEnv ? sysDb.invoices : sysDb.invoices.filter((inv) => !isDemoInvoice(inv)))
-          .map((inv) => {
-            if (!inv?.data) return inv;
-            const cleanData = recalculate(inv.data);
-            return {
-              ...inv,
-              status: cleanData.status,
-              total: cleanData.grandTotalRounded,
-              data: cleanData,
-            };
-          });
-        setInvoices(cleanInvoices);
-      }
-      if (Array.isArray(sysDb.clients)) {
-        setClients(sysDb.clients);
-      }
-      if (Array.isArray(sysDb.products)) {
-        setProducts(
-          sysDb.products
-            .filter((p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim().length > 0)
-            .map((p) => normalizeProductItem(p))
-        );
-      }
-    });
+      });
     return () => {
       cancelledRef.current = true;
     };
-  }, [hasCompletedSetup]);
+  }, [applySystemDatabase]);
 
   // Dual-layer sync: persists to both localStorage and Documents/Invoice Gen Data/database.json
   useEffect(() => {
-    if (!hasCompletedSetup) return;
+    if (!hasCompletedSetup || !appliedSyncHydration) return;
 
     let themeSettings: any = undefined;
     try {
       const curTheme = localStorage.getItem('invoice-theme-settings');
       const optMap = localStorage.getItem('invoice-theme-options-map');
       const presets = localStorage.getItem('invoice-theme-presets');
+      const clientDefs = localStorage.getItem('invoice-client-theme-defaults');
       themeSettings = {
         currentThemeId: curTheme ? JSON.parse(curTheme).themeId : undefined,
         optionsByTheme: optMap ? JSON.parse(optMap) : undefined,
         presets: presets ? JSON.parse(presets) : undefined,
+        clientDefaults: clientDefs ? JSON.parse(clientDefs) : undefined,
       };
     } catch {
       // ignore
@@ -391,8 +533,9 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       products,
       hasCompletedSetup,
       themeSettings,
+      sequenceCounters: getStoredSequenceCounters(),
     });
-  }, [invoices, businessProfile, clients, products, hasCompletedSetup]);
+  }, [invoices, businessProfile, clients, products, hasCompletedSetup, appliedSyncHydration]);
 
   const getInvoice = useCallback(
     (id: string) => invoices.find((inv) => inv.id === id),
@@ -1276,15 +1419,30 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (sysDb.themeSettings.presets) {
             localStorage.setItem('invoice-theme-presets', JSON.stringify(sysDb.themeSettings.presets));
           }
+          if (sysDb.themeSettings.clientDefaults) {
+            localStorage.setItem('invoice-client-theme-defaults', JSON.stringify(sysDb.themeSettings.clientDefaults));
+          }
+          window.dispatchEvent(
+            new CustomEvent(SYSTEM_MEMORY_HYDRATED_EVENT, {
+              detail: { themeSettings: sysDb.themeSettings },
+            })
+          );
         } catch {
           // ignore
         }
+      }
+
+      if (sysDb.sequenceCounters) {
+        try {
+          localStorage.setItem(STORAGE_SEQUENCE_COUNTERS_KEY, JSON.stringify(sysDb.sequenceCounters));
+        } catch {}
       }
 
       saveToStorage(STORAGE_SETUP_KEY, true);
       try {
         localStorage.setItem(STORAGE_APP_VERSION_KEY, CURRENT_APP_VERSION);
       } catch {}
+      setAppliedSyncHydration(true);
       setHasCompletedSetup(true);
 
       saveSystemMemory(
@@ -1295,6 +1453,7 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           products: cleanProducts,
           hasCompletedSetup: true,
           themeSettings: sysDb.themeSettings,
+          sequenceCounters: sysDb.sequenceCounters || getStoredSequenceCounters(),
         },
         true
       );
@@ -1306,6 +1465,7 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [businessProfile]);
 
   const reopenSetup = useCallback(() => {
+    manualResetRef.current = true;
     try {
       localStorage.removeItem(STORAGE_SETUP_KEY);
       localStorage.removeItem(STORAGE_APP_VERSION_KEY);
@@ -1341,6 +1501,7 @@ export const InvoiceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     importOfflineBackup,
     resetToDefaultRealData,
     hasCompletedSetup,
+    isHydratingMemory,
     completeSetup,
     reopenSetup,
     restorePreviousSession,

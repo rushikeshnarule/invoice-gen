@@ -120,12 +120,7 @@ def build_app_zip(src_zip, out_zip, asar_data, asar_hash, icns_data):
                 plist["CFBundleVersion"] = APP_VERSION
                 plist["CFBundleShortVersionString"] = APP_VERSION
                 plist["LSApplicationCategoryType"] = "public.app-category.business"
-                plist["ElectronAsarIntegrity"] = {
-                    "Resources/app.asar": {
-                        "algorithm": "SHA256",
-                        "hash": asar_hash
-                    }
-                }
+                plist.pop("ElectronAsarIntegrity", None)
                 plist["CFBundleDocumentTypes"] = [
                     {
                         "CFBundleTypeName": f"{APP_NAME} Document",

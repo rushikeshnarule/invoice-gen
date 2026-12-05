@@ -20,6 +20,7 @@ import {
   detectPlatform,
   installUpdate,
   isDesktopEnvironment,
+  isDesktopPortable,
   runInAppUpdate,
   type ReleaseInfo,
   type ReleaseAsset,
@@ -42,8 +43,9 @@ export const SettingsUpdatesTab: React.FC = () => {
   const [autoCheck, setAutoCheck] = useState(() => getUpdatePreferences().autoCheckOnStartup);
   const { platform, arch } = detectPlatform();
   const isDesktop = isDesktopEnvironment();
+  const isPortable = isDesktopPortable();
   const asarAsset = lastCheckResult.release?.assets.find((a) => a.name.toLowerCase().endsWith(".asar"));
-  const effectiveAsset = (isDesktop && asarAsset) ? asarAsset : lastCheckResult.release?.recommendedAsset;
+  const effectiveAsset = (isDesktop && !isPortable && asarAsset) ? asarAsset : lastCheckResult.release?.recommendedAsset;
 
   useEffect(() => {
     // Perform update check on mount so current status is immediately reflected
