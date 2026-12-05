@@ -41,6 +41,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [downloadedFilePath, setDownloadedFilePath] = useState<string>("");
   const [downloadError, setDownloadError] = useState<string>("");
 
+  const isBusy = downloadState === "downloading" || downloadState === "installing";
+
   const handleCloseModal = () => {
     setDownloadState("idle");
     setDownloadError("");
@@ -52,6 +54,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (downloadState === "downloading" || downloadState === "installing") {
+          return;
+        }
         setDownloadState("idle");
         setDownloadError("");
         setDownloadedFilePath("");
@@ -60,7 +65,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, downloadState]);
 
   if (!isOpen || !release) return null;
 
@@ -87,12 +92,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const getAssetIcon = (assetName: string) => {
     const lower = assetName.toLowerCase();
     if (lower.endsWith(".exe")) return <RiWindowsFill className="size-4 text-blue-500" />;
-    if (lower.endsWith(".pkg") || lower.endsWith(".dmg")) return <RiAppleFill className="size-4 text-slate-800" />;
+    if (lower.endsWith(".pkg") || lower.endsWith(".dmg") || lower.endsWith(".zip")) return <RiAppleFill className="size-4 text-slate-800" />;
     if (lower.endsWith(".apk")) return <RiAndroidFill className="size-4 text-emerald-500" />;
     return <RiDownload2Line className="size-4 text-slate-500" />;
   };
 
   const handleStartInAppUpdate = async (asset: ReleaseAsset) => {
+    if (isBusy) return;
     setDownloadError("");
     const result = await runInAppUpdate({
       asset,
@@ -121,7 +127,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isBusy) {
+          handleCloseModal();
+        }
       }}
     >
       <div className="relative w-full max-w-xl max-h-[calc(100vh-4rem)] max-h-[calc(100dvh-4rem)] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
@@ -187,7 +195,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 {downloadState === "idle" && (
                   <button
                     onClick={() => handleStartInAppUpdate(recommendedAsset)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all shrink-0 active:scale-95 cursor-pointer"
+                    disabled={isBusy}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all shrink-0 active:scale-95 cursor-pointer"
                   >
                     <span>Update Now</span>
                     <RiArrowRightLine className="size-4" />
@@ -328,7 +337,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                         {isDesktop && (
                           <button
                             onClick={() => handleStartInAppUpdate(asset)}
-                            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                            disabled={isBusy}
+                            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors cursor-pointer"
                           >
                             Install
                           </button>

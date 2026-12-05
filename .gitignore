@@ -26,13 +26,20 @@ dist-mac
 *.dmg
 *.pkg
 *.apk
+*.aab
+*.jks
+*.keystore
+android/keystore.properties
 release-apk/
+release-aab/
 *.blockmap
 scripts/package-mac.py
 test_symlink
 .cursor/
 .gemini/
 .cache/
+.netlify/
+**/.netlify/
 
 # Editor directories and files
 .vscode/*

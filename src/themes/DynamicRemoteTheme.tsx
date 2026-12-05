@@ -5,8 +5,11 @@ import {
   themeVars,
   getUpiQrString,
   isUSInvoice,
+  getCodeColumnHeader,
   getCurrencySymbol,
   getNumberFormat,
+  formatAddressLine,
+  ensureOnlySuffix,
 } from './themeHelpers';
 import { formatCurrency, formatNumber, formatDate, QRCodeView, amountInWords, sanitizeTemplateCss } from '../utils';
 
@@ -118,13 +121,29 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
       background: #f1f5f9;
       color: #334155;
       font-weight: 700;
-      padding: 8px 10px;
+      padding: 8px 8px;
       text-align: left;
       border-bottom: 1px solid #cbd5e1;
+      white-space: nowrap;
     }
     .remote-table td {
-      padding: 8px 10px;
+      padding: 8px 8px;
       border-bottom: 1px solid #f1f5f9;
+      vertical-align: top;
+    }
+    .remote-invoice-root.paper-a5 .remote-table {
+      font-size: 8pt;
+    }
+    .remote-invoice-root.paper-a5 .remote-table th,
+    .remote-invoice-root.paper-a5 .remote-table td {
+      padding: 5px 5px;
+    }
+    .remote-invoice-root.paper-thermal .remote-table {
+      font-size: 7pt;
+    }
+    .remote-invoice-root.paper-thermal .remote-table th,
+    .remote-invoice-root.paper-thermal .remote-table td {
+      padding: 4px 3px;
     }
     .remote-summary-grid {
       display: grid;
@@ -456,12 +475,14 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
   `;
 
   if (isContractor) {
-    const primaryRate = data.taxSummary[0]?.gstRate || 5;
+    const safeItems = data.items || [];
+    const safeTaxSummary = data.taxSummary || [];
+    const primaryRate = safeTaxSummary[0]?.gstRate || 5;
     const halfRate = (primaryRate / 2).toFixed(2);
-    const totalQty = data.items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-    const primaryUnit = data.items.find((i) => i.unit)?.unit || 'Brass';
+    const totalQty = safeItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+    const primaryUnit = safeItems.find((i) => i.unit)?.unit || 'Brass';
 
-    const hasItemDates = data.items.some((i) => Boolean(i.date));
+    const hasItemDates = safeItems.some((i) => Boolean(i.date));
     const isMonthly = data.invoiceType === 'monthly' || Boolean(data.billingPeriod);
     const showDateCol = isMonthly || hasItemDates;
 
@@ -472,14 +493,25 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
     const middleSpan = 2 + (showDisc ? 1 : 0);
 
     const getHsnForRate = (gstRate: number): string => {
-      const matching = data.items.filter((i) => (i.gstRate ?? primaryRate) === gstRate && i.hsnSac);
+      const matching = safeItems.filter((i) => (i.gstRate ?? primaryRate) === gstRate && i.hsnSac);
       if (matching.length > 0) {
         const unique = Array.from(new Set(matching.map((i) => i.hsnSac!.trim())));
         return unique.join(', ');
       }
-      const anyHsn = data.items.find((i) => i.hsnSac)?.hsnSac;
+      const anyHsn = safeItems.find((i) => i.hsnSac)?.hsnSac;
       return anyHsn || '—';
     };
+
+    const contractorBizAddress = formatAddressLine(
+      [data.business?.address, data.business?.city, data.business?.state],
+      data.business?.pincode,
+      ' – '
+    );
+    const contractorBuyerAddress = formatAddressLine(
+      [data.client?.address, data.client?.city, data.client?.state],
+      data.client?.pincode,
+      ' – '
+    );
 
     return (
       <div
@@ -529,26 +561,26 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
               />
             </div>
           )}
-          <div className="contractor-company-name">{data.business.name}</div>
-          <div className="contractor-company-address">
-            {data.business.address}, {data.business.city}, {data.business.state} – {data.business.pincode}
-          </div>
+          <div className="contractor-company-name">{data.business?.name || ''}</div>
+          {contractorBizAddress && (
+            <div className="contractor-company-address">{contractorBizAddress}</div>
+          )}
           <div className="contractor-inline-row">
-            <div><strong>GST TIN/UIN:</strong> {data.business.gstin || 'Unregistered'}</div>
+            <div><strong>GST TIN/UIN:</strong> {data.business?.gstin || 'Unregistered'}</div>
             <div>
-              <strong>State:</strong> {data.business.state} &nbsp;|&nbsp; <strong>Code:</strong> {data.business.gstin ? data.business.gstin.slice(0, 2) : '27'}
+              <strong>State:</strong> {data.business?.state || '—'} &nbsp;|&nbsp; <strong>Code:</strong> {data.business?.gstin ? data.business.gstin.slice(0, 2) : '27'}
             </div>
           </div>
           <div className="contractor-inline-row">
-            <div><strong>Contact:</strong> {data.business.phone || '—'}</div>
-            <div><strong>E-Mail:</strong> {data.business.email || '—'}</div>
+            <div><strong>Contact:</strong> {data.business?.phone || '—'}</div>
+            <div><strong>E-Mail:</strong> {data.business?.email || '—'}</div>
           </div>
           {options.showBankDetails && data.bankDetails && (
             <div className="contractor-bank-bar">
               <strong>Bank:</strong> {data.bankDetails.bankName} &nbsp;|&nbsp; 
               <strong>A/c:</strong> {data.bankDetails.accountNumber} &nbsp;|&nbsp; 
               <strong>IFSC:</strong> {data.bankDetails.ifsc} &nbsp;|&nbsp; 
-              <strong>Branch:</strong> {data.bankDetails.branch || data.business.city}
+              <strong>Branch:</strong> {data.bankDetails.branch || data.business?.city}
               {data.bankDetails.upiId && <span> &nbsp;|&nbsp; <strong>UPI:</strong> {data.bankDetails.upiId}</span>}
             </div>
           )}
@@ -559,14 +591,14 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
           <div className="contractor-section-heading">Buyer Details</div>
           <div className="contractor-buyer-body">
             <div className="contractor-buyer-name">
-              <strong>M/s:</strong> {data.client.name}
+              <strong>M/s:</strong> {data.client?.name || ''}
             </div>
-            <div className="contractor-buyer-address">
-              {data.client.address}, {data.client.city}, {data.client.state} – {data.client.pincode}
-            </div>
+            {contractorBuyerAddress && (
+              <div className="contractor-buyer-address">{contractorBuyerAddress}</div>
+            )}
             <div className="contractor-buyer-meta">
-              <div><strong>{isUS ? 'EIN / Tax ID (Buyer):' : 'GST TIN/UIN (Buyer):'}</strong> {isUS ? (data.client.ein || 'Unregistered') : (data.client.gstin || 'Unregistered')}</div>
-              <div><strong>Destination:</strong> {data.placeOfSupply || `${data.client.city}, ${data.client.state}`}</div>
+              <div><strong>{isUS ? 'EIN / Tax ID (Buyer):' : 'GST TIN/UIN (Buyer):'}</strong> {isUS ? (data.client?.ein || 'Unregistered') : (data.client?.gstin || 'Unregistered')}</div>
+              <div><strong>Destination:</strong> {data.placeOfSupply || [data.client?.city, data.client?.state].filter(Boolean).join(', ') || '—'}</div>
             </div>
           </div>
         </div>
@@ -587,7 +619,7 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
             </tr>
           </thead>
           <tbody>
-            {data.items.map((item, idx) => (
+            {safeItems.map((item, idx) => (
               <tr key={item.id || idx}>
                 <td style={{ textAlign: 'center' }}>{item.sno || idx + 1}</td>
                 {showDateCol && (
@@ -597,23 +629,23 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
                 )}
                 {showHsn && (
                   <td style={{ textAlign: 'center', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                    {item.hsnSac || '—'}
+                    {item.sku || item.hsnSac || '—'}
                   </td>
                 )}
                 <td><strong>{item.description}</strong></td>
-                <td style={{ textAlign: 'right' }}>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {item.quantity ? formatNumber(item.quantity, options.numberFormat) : ''}
                 </td>
-                <td style={{ textAlign: 'right' }}>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {formatCurrency(item.rate, '', options.numberFormat)}
                 </td>
-                <td style={{ textAlign: 'center' }}>{item.unit || 'Brass'}</td>
+                <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{item.unit || 'Brass'}</td>
                 {showDisc && (
-                  <td style={{ textAlign: 'right' }}>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {item.discount ? `${item.discount}%` : '—'}
                   </td>
                 )}
-                <td style={{ textAlign: 'right' }}>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {formatCurrency(item.taxableAmount, '', options.numberFormat)}
                 </td>
               </tr>
@@ -674,38 +706,38 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
         {/* 6. Amount in Words */}
         {options.showAmountInWords && (
           <div className="contractor-words-box">
-            <strong>Amount in Words:</strong> INR {data.amountInWords || amountInWords(data.grandTotalRounded)} Only
+            <strong>Amount in Words:</strong> INR {ensureOnlySuffix(data.amountInWords || amountInWords(data.grandTotalRounded))}
           </div>
         )}
 
         {/* 7. HSN/SAC Tax Schedule */}
-        {options.showTaxSummaryTable && showGst && data.taxSummary && data.taxSummary.length > 0 && (
+        {options.showTaxSummaryTable && showGst && safeTaxSummary.length > 0 && (
           <>
             <table className="contractor-tax-schedule">
               <thead>
                 <tr>
-                  <th style={{ width: '15%', textAlign: 'center', whiteSpace: 'nowrap' }}>HSN/SAC</th>
-                  <th style={{ width: '22%', textAlign: 'right' }}>Taxable Value ({options.currencySymbol})</th>
+                  {showHsn && <th style={{ width: '15%', textAlign: 'center', whiteSpace: 'nowrap' }}>HSN/SAC</th>}
+                  <th style={{ width: showHsn ? '22%' : '26%', textAlign: 'right' }}>Taxable Value ({options.currencySymbol})</th>
                   {!isInterState ? (
                     <>
-                      <th style={{ width: '10%', textAlign: 'center', whiteSpace: 'nowrap' }}>CGST Rate</th>
-                      <th style={{ width: '14%', textAlign: 'right' }}>CGST Amt ({options.currencySymbol})</th>
-                      <th style={{ width: '10%', textAlign: 'center', whiteSpace: 'nowrap' }}>SGST Rate</th>
-                      <th style={{ width: '14%', textAlign: 'right' }}>SGST Amt ({options.currencySymbol})</th>
+                      <th style={{ width: '11%', textAlign: 'center', whiteSpace: 'nowrap' }}>CGST Rate</th>
+                      <th style={{ width: '15%', textAlign: 'right' }}>CGST Amt ({options.currencySymbol})</th>
+                      <th style={{ width: '11%', textAlign: 'center', whiteSpace: 'nowrap' }}>SGST Rate</th>
+                      <th style={{ width: '15%', textAlign: 'right' }}>SGST Amt ({options.currencySymbol})</th>
                     </>
                   ) : (
                     <>
-                      <th style={{ width: '20%', textAlign: 'center', whiteSpace: 'nowrap' }}>IGST Rate</th>
-                      <th style={{ width: '25%', textAlign: 'right' }}>IGST Amt ({options.currencySymbol})</th>
+                      <th style={{ width: '22%', textAlign: 'center', whiteSpace: 'nowrap' }}>IGST Rate</th>
+                      <th style={{ width: '28%', textAlign: 'right' }}>IGST Amt ({options.currencySymbol})</th>
                     </>
                   )}
-                  <th style={{ width: '15%', textAlign: 'right' }}>Total Tax ({options.currencySymbol})</th>
+                  <th style={{ width: '16%', textAlign: 'right' }}>Total Tax ({options.currencySymbol})</th>
                 </tr>
               </thead>
               <tbody>
-                {data.taxSummary.map((t, idx) => (
+                {safeTaxSummary.map((t, idx) => (
                   <tr key={idx}>
-                    <td style={{ textAlign: 'center', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{getHsnForRate(t.gstRate)}</td>
+                    {showHsn && <td style={{ textAlign: 'center', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{getHsnForRate(t.gstRate)}</td>}
                     <td style={{ textAlign: 'right' }}>{formatCurrency(t.taxableAmount, '', options.numberFormat)}</td>
                     {!isInterState ? (
                       <>
@@ -726,7 +758,7 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
               </tbody>
             </table>
             <div className="contractor-tax-words-box">
-              <strong>Tax Amount in Words:</strong> INR {amountInWords(data.totalTax)} Only
+              <strong>Tax Amount in Words:</strong> INR {ensureOnlySuffix(amountInWords(data.totalTax))}
             </div>
           </>
         )}
@@ -739,7 +771,7 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
               We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
             </p>
             <p style={{ margin: '5px 0 0', fontSize: '7.5pt' }}>
-              Please pay this bill via cross &amp; order cheques only payable at Pune.<br />
+              Please pay this bill via cross &amp; order cheques only payable at {data.business?.city || 'Pune'}.<br />
               Receipt is valid on our official form only signed by Authorised Person.
             </p>
             {options.showNotes && data.notes && (
@@ -755,9 +787,9 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
           </div>
 
           <div className="contractor-signatory-box">
-            <div className="contractor-sign-for">for {data.business.name}</div>
+            <div className="contractor-sign-for">for {data.business?.name || ''}</div>
             <div className="contractor-sign-assets">
-              {options.showUpiQr && getUpiQrString(data) && (
+              {!isUS && options.showUpiQr && getUpiQrString(data) && (
                 <div style={{ marginRight: 'auto', textAlign: 'center' }}>
                   <QRCodeView data={getUpiQrString(data)} size={55} />
                   <div style={{ fontSize: '6.5pt', color: '#64748b' }}>Scan UPI</div>
@@ -815,15 +847,16 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
             />
           )}
           <div style={{ textAlign: options.logoPosition === 'center' ? 'center' : 'left' }}>
-            <div style={{ fontSize: '13pt', fontWeight: 800 }}>{data.business.name}</div>
-            <div style={{ fontSize: '8.5pt', color: '#64748b', maxWidth: '340px' }}>
-              {data.business.address}, {data.business.city}, {data.business.state} {data.business.pincode}
-            </div>
+            <div style={{ fontSize: '13pt', fontWeight: 800 }}>{data.business?.name || ''}</div>
+            {formatAddressLine([data.business?.address, data.business?.city, data.business?.state], data.business?.pincode, ' ') && (
+              <div style={{ fontSize: '8.5pt', color: '#64748b', maxWidth: '340px' }}>
+                {formatAddressLine([data.business?.address, data.business?.city, data.business?.state], data.business?.pincode, ' ')}
+              </div>
+            )}
             <div style={{ fontSize: '8pt', color: '#64748b', marginTop: '2px' }}>
-              {data.business.phone && `Ph: ${data.business.phone}`}
-              {data.business.email && ` • ${data.business.email}`}
+              {[data.business?.phone && `Ph: ${data.business.phone}`, data.business?.email].filter(Boolean).join(' • ')}
             </div>
-            {data.business.gstin && (
+            {data.business?.gstin && (
               <div style={{ fontSize: '8.5pt', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
                 GSTIN: {data.business.gstin} {data.business.pan && `• PAN: ${data.business.pan}`}
               </div>
@@ -858,21 +891,23 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
       <div className="remote-meta-grid">
         <div className="remote-party-box">
           <div className="remote-party-title">Billed To (Client / Buyer)</div>
-          <div style={{ fontWeight: 700, fontSize: '10.5pt', color: '#0f172a' }}>{data.client.name}</div>
-          <div style={{ color: '#475569', marginTop: '2px' }}>
-            {data.client.address}, {data.client.city}, {data.client.state} {data.client.pincode}
-          </div>
-          {data.client.gstin && (
+          <div style={{ fontWeight: 700, fontSize: '10.5pt', color: '#0f172a' }}>{data.client?.name || ''}</div>
+          {formatAddressLine([data.client?.address, data.client?.city, data.client?.state], data.client?.pincode, ' ') && (
+            <div style={{ color: '#475569', marginTop: '2px' }}>
+              {formatAddressLine([data.client?.address, data.client?.city, data.client?.state], data.client?.pincode, ' ')}
+            </div>
+          )}
+          {data.client?.gstin && (
             <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>
               GSTIN: {data.client.gstin}
             </div>
           )}
-          {data.client.phone && <div>Ph: {data.client.phone}</div>}
+          {data.client?.phone && <div>Ph: {data.client.phone}</div>}
         </div>
 
         <div className="remote-party-box">
           <div className="remote-party-title">Shipping &amp; Supply Details</div>
-          <div><strong>State / Code:</strong> {data.placeOfSupply || data.client.state}</div>
+          <div><strong>State / Code:</strong> {data.placeOfSupply || data.client?.state || '—'}</div>
           {(data as any).poNumber && <div><strong>Purchase Order (PO):</strong> {(data as any).poNumber}</div>}
           {(data as any).challanNumber && <div><strong>Delivery Challan:</strong> {(data as any).challanNumber}</div>}
           {(data as any).lrNumber && <div><strong>LR / Transporter No:</strong> {(data as any).lrNumber}</div>}
@@ -882,54 +917,56 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
 
       {/* Line Items Table */}
       {(() => {
-        const hasDates = data.items.some((i) => Boolean(i.date));
+        const safeItems = data.items || [];
+        const hasDates = safeItems.some((i) => Boolean(i.date));
         const showDates = data.invoiceType === 'monthly' || hasDates;
+        const codeHeader = getCodeColumnHeader(data);
 
         return (
           <table className="remote-table">
             <thead>
               <tr>
-                <th style={{ width: '4%' }}>#</th>
-                {showDates && <th style={{ width: '10%', textAlign: 'center', whiteSpace: 'nowrap' }}>Date</th>}
-                <th style={{ width: showDates ? '24%' : '28%' }}>Item &amp; Description</th>
-                {options.showHsnSacColumn && <th style={{ width: '10%', textAlign: 'center', whiteSpace: 'nowrap' }}>HSN/SAC</th>}
-                <th style={{ width: '8%', textAlign: 'right' }}>Qty</th>
-                <th style={{ width: '11%', textAlign: 'right' }}>Rate ({options.currencySymbol})</th>
-                {options.showDiscountColumn && <th style={{ width: '7%', textAlign: 'right' }}>Disc%</th>}
-                {showGst && <th style={{ width: '11%', textAlign: 'right' }}>Taxable</th>}
-                {showGst && <th style={{ width: '7%', textAlign: 'right' }}>GST</th>}
-                <th style={{ width: '14%', textAlign: 'right' }}>Total ({options.currencySymbol})</th>
+                <th style={{ width: '1%', textAlign: 'center', whiteSpace: 'nowrap' }}>#</th>
+                {showDates && <th style={{ width: '1%', textAlign: 'center', whiteSpace: 'nowrap' }}>Date</th>}
+                <th>Item &amp; Description</th>
+                {options.showHsnSacColumn && <th style={{ width: '1%', textAlign: 'center', whiteSpace: 'nowrap' }}>{codeHeader}</th>}
+                <th style={{ width: '1%', textAlign: 'right', whiteSpace: 'nowrap' }}>Qty</th>
+                <th style={{ width: '1%', textAlign: 'right', whiteSpace: 'nowrap' }}>Rate ({curSymbol})</th>
+                {options.showDiscountColumn && <th style={{ width: '1%', textAlign: 'right', whiteSpace: 'nowrap' }}>Disc%</th>}
+                {showGst && <th style={{ width: '1%', textAlign: 'right', whiteSpace: 'nowrap' }}>Taxable</th>}
+                {showGst && <th style={{ width: '1%', textAlign: 'right', whiteSpace: 'nowrap' }}>GST</th>}
+                <th style={{ width: '1%', textAlign: 'right', whiteSpace: 'nowrap' }}>Total ({curSymbol})</th>
               </tr>
             </thead>
             <tbody>
-              {data.items.map((item, idx) => (
+              {safeItems.map((item, idx) => (
                 <tr key={item.id || idx}>
-                  <td>{item.sno || idx + 1}</td>
+                  <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{item.sno || idx + 1}</td>
                   {showDates && (
                     <td style={{ textAlign: 'center', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', fontSize: '8pt' }}>
-                      {item.date ? formatDate(item.date, options.numberFormat) : '—'}
+                      {item.date ? formatDate(item.date, numFormat) : '—'}
                     </td>
                   )}
-                  <td>
-                    <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.description}</div>
+                  <td style={{ minWidth: isThermal ? '70px' : '110px' }}>
+                    <div style={{ fontWeight: 600, color: '#0f172a', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{item.description}</div>
                   </td>
                   {options.showHsnSacColumn && (
                     <td style={{ textAlign: 'center', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                      {item.hsnSac || '—'}
+                      {item.sku || item.hsnSac || '—'}
                     </td>
                   )}
-                  <td style={{ textAlign: 'right' }}>{formatNumber(item.quantity, options.numberFormat)} {item.unit || 'Nos'}</td>
-                  <td style={{ textAlign: 'right' }}>{formatCurrency(item.rate, '', options.numberFormat)}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{formatNumber(item.quantity, numFormat)} {item.unit || 'Nos'}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(item.rate, '', numFormat)}</td>
                   {options.showDiscountColumn && (
-                    <td style={{ textAlign: 'right' }}>{item.discount ? `${item.discount}%` : '—'}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{item.discount ? `${item.discount}%` : '—'}</td>
                   )}
                   {showGst && (
-                    <td style={{ textAlign: 'right' }}>{formatCurrency(item.taxableAmount, '', options.numberFormat)}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(item.taxableAmount, '', numFormat)}</td>
                   )}
                   {showGst && (
-                    <td style={{ textAlign: 'right' }}>{item.gstRate}%</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{item.gstRate}%</td>
                   )}
-                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(item.total, '', options.numberFormat)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(item.total, '', numFormat)}</td>
                 </tr>
               ))}
             </tbody>
@@ -1061,15 +1098,15 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
           </table>
 
           {/* Stamp, Signature & UPI QR */}
-          <div style={{ marginTop: '16px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-            {options.showUpiQr && getUpiQrString(data) && (
-              <div style={{ textAlign: 'center' }}>
+          <div style={{ marginTop: '16px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px' }}>
+            {!isUS && options.showUpiQr && getUpiQrString(data) && (
+              <div style={{ textAlign: 'center', flexShrink: 0 }}>
                 <QRCodeView data={getUpiQrString(data)} size={isThermal ? 72 : 88} />
                 <div style={{ fontSize: '7pt', color: '#64748b', marginTop: '2px' }}>Scan to Pay UPI</div>
               </div>
             )}
 
-            <div style={{ textAlign: 'right' }}>
+            <div style={{ textAlign: 'right', marginLeft: 'auto' }}>
               <div className="remote-sign-container">
                 {options.showStamp && (data.stampUrl || data.business?.stampUrl) && (
                   <img
@@ -1087,7 +1124,7 @@ export const DynamicRemoteTheme: React.FC<DynamicRemoteThemeProps> = ({ data, op
                 )}
               </div>
               <div style={{ borderTop: '1px solid #cbd5e1', paddingTop: '4px', fontSize: '8pt', fontWeight: 700, color: '#334155' }}>
-                For {data.business.name}
+                For {data.business?.name || ''}
               </div>
               <div style={{ fontSize: '7.5pt', color: '#64748b' }}>Authorized Signatory</div>
             </div>

@@ -65,8 +65,18 @@ jobs:
                       resized.save(os.path.join(d, 'ic_launcher_round.png'))
                       resized.save(os.path.join(d, 'ic_launcher_foreground.png'))
           "
-          VERSION=$(node -p "require('./package.json').version")
-          sed -i "s/versionName \".*\"/versionName \"$VERSION\"/g" android/app/build.gradle
+          node <<'EOF'
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const version = pkg.version;
+            const gradlePath = 'android/app/build.gradle';
+            let gradle = fs.readFileSync(gradlePath, 'utf8');
+            gradle = gradle.replace(/namespace\s*=?\s*"[^"]*"/, 'namespace = "com.octatech.invoicegen"');
+            gradle = gradle.replace(/applicationId\s+"[^"]*"/, 'applicationId "com.octatech.invoicegen"');
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${version}"`);
+            gradle = gradle.replace(/versionCode\s+(\d+)/, (_, code) => `versionCode ${Math.max(parseInt(code, 10) || 1, 8)}`);
+            fs.writeFileSync(gradlePath, gradle, 'utf8');
+          EOF
 
       - name: Make Gradlew Executable
         run: chmod +x android/gradlew

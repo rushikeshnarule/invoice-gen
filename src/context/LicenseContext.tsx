@@ -240,20 +240,43 @@ export const UNLOCKED_PERPETUAL_LICENSE: LicenseData = {
   serverMessage: 'Commercial Pro — Permanent Standalone Unlocked Edition',
 };
 
-export const IS_STANDALONE_UNLOCKED =
-  import.meta.env.VITE_DISABLE_LICENSE === 'true' ||
-  import.meta.env.VITE_STANDALONE_MODE === 'true' ||
-  (typeof window !== 'undefined' &&
-    (window.location.search.includes('standalone=true') ||
-      window.location.search.includes('unlocked=true') ||
-      window.location.search.includes('nolicense=true') ||
-      localStorage.getItem('invoice_gen_standalone_unlocked') === 'true'));
+export function isNativeAndroidRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+    invoiceAndroid?: { isAndroidApp?: () => boolean };
+  };
+  try {
+    if (win.invoiceAndroid?.isAndroidApp?.()) return true;
+    if (win.Capacitor?.isNativePlatform?.() && win.Capacitor?.getPlatform?.() === 'android') return true;
+  } catch {
+    // Ignore bridge access errors
+  }
+  return false;
+}
+
+export function isStandaloneUnlocked(): boolean {
+  return (
+    import.meta.env.VITE_DISABLE_LICENSE === 'true' ||
+    import.meta.env.VITE_STANDALONE_MODE === 'true' ||
+    isNativeAndroidRuntime() ||
+    (typeof window !== 'undefined' &&
+      (window.location.search.includes('standalone=true') ||
+        window.location.search.includes('unlocked=true') ||
+        window.location.search.includes('nolicense=true') ||
+        localStorage.getItem('invoice_gen_standalone_unlocked') === 'true'))
+  );
+}
+
+export const IS_STANDALONE_UNLOCKED = isStandaloneUnlocked();
 
 const LicenseContext = createContext<LicenseContextType | undefined>(undefined);
 
 export const LicenseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const unlockedRuntime = IS_STANDALONE_UNLOCKED || isStandaloneUnlocked();
+
   const [license, setLicense] = useState<LicenseData>(() => {
-    if (IS_STANDALONE_UNLOCKED) {
+    if (unlockedRuntime) {
       return UNLOCKED_PERPETUAL_LICENSE;
     }
     try {
@@ -276,7 +299,7 @@ export const LicenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Synchronize on startup with persistent Windows desktop database (Documents/Invoice Gen Data)
   useEffect(() => {
-    if (IS_STANDALONE_UNLOCKED) return;
+    if (unlockedRuntime) return;
     let active = true;
     void loadSystemLicense().then((desktopLicense) => {
       if (active && desktopLicense && desktopLicense.licenseKey) {
@@ -470,28 +493,28 @@ export const LicenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const isActivated = useMemo(() => {
-    if (IS_STANDALONE_UNLOCKED) return true;
+    if (unlockedRuntime) return true;
     return license.status === 'active' && !!license.licenseKey && license.licenseKey.trim().length > 0;
-  }, [license.status, license.licenseKey]);
+  }, [unlockedRuntime, license.status, license.licenseKey]);
 
   const isFeatureEnabled = useCallback(
     (featureName: string): boolean => {
-      if (IS_STANDALONE_UNLOCKED) return true;
+      if (unlockedRuntime) return true;
       if (!isActivated) return false;
       if (license.tierCode === 'LIFE' || license.tierCode === 'ENT') return true;
       return license.features.includes(featureName);
     },
-    [isActivated, license.tierCode, license.features]
+    [unlockedRuntime, isActivated, license.tierCode, license.features]
   );
 
   useEffect(() => {
-    if (IS_STANDALONE_UNLOCKED) return;
+    if (unlockedRuntime) return;
     checkServerConnection();
-  }, [checkServerConnection]);
+  }, [unlockedRuntime, checkServerConnection]);
 
   // Real-time heartbeat sync with Cloud server for active desktop license
   useEffect(() => {
-    if (IS_STANDALONE_UNLOCKED) return;
+    if (unlockedRuntime) return;
     if (license.status === 'active' && license.licenseKey) {
       void verifyLicense(license.licenseKey);
 

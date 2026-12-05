@@ -10,6 +10,7 @@ import {
   getTaxColumnHeader,
   getCurrencySymbol,
   getNumberFormat,
+  formatAddressLine,
 } from '../themeHelpers';
 import { formatCurrency, formatNumber, formatDate, QRCodeView } from '../../utils';
 import styles from './styles.module.css';
@@ -51,9 +52,13 @@ export const MinimalTheme: React.FC<ThemeComponentProps> = ({ data, options }) =
           )}
           <div className={styles.businessName}>{data.business?.name || ''}</div>
           <div className={styles.businessMeta}>
-            <div>{data.business?.address}, {data.business?.city}</div>
-            <div>{data.business?.state} - {data.business?.pincode}</div>
-            <div>{data.business?.email} | {data.business?.phone}</div>
+            {formatAddressLine([data.business?.address, data.business?.city]) && (
+              <div>{formatAddressLine([data.business?.address, data.business?.city])}</div>
+            )}
+            {formatAddressLine([data.business?.state], data.business?.pincode) && (
+              <div>{formatAddressLine([data.business?.state], data.business?.pincode)}</div>
+            )}
+            <div>{[data.business?.email, data.business?.phone].filter(Boolean).join(' | ')}</div>
             {isUS ? (
               <>
                 {data.business?.ein && <div>EIN: <strong>{data.business?.ein}</strong></div>}
@@ -93,8 +98,10 @@ export const MinimalTheme: React.FC<ThemeComponentProps> = ({ data, options }) =
           <div className={styles.billToLabel}>Billed To</div>
           <div className={styles.clientName}>{data.client.name}</div>
           <div className={styles.clientDetails}>
-            <div>{data.client.address}</div>
-            <div>{data.client.city}, {data.client.state} - {data.client.pincode}</div>
+            {data.client?.address && <div>{data.client.address}</div>}
+            {formatAddressLine([data.client?.city, data.client?.state], data.client?.pincode) && (
+              <div>{formatAddressLine([data.client?.city, data.client?.state], data.client?.pincode)}</div>
+            )}
             {data.client.phone && <div>{data.client.phone}</div>}
             {isUS ? (
               <>

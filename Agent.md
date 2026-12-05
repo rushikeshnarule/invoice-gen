@@ -63,13 +63,13 @@ This document outlines the operational rules, responsibilities, architectural st
 - **APK Compilation:** Execute `cmd /c "cd android && gradlew.bat assembleDebug"`.
 - **Target Device:** OnePlus 8T (`KB2001`, Serial: `93d59762`).
 - **Deploy:** `adb -s 93d59762 install -r android/app/build/outputs/apk/debug/app-debug.apk`.
-- **Launch:** `adb -s 93d59762 shell am start -n com.invoicegen.app/.MainActivity`.
+- **Launch:** `adb -s 93d59762 shell am start -n com.octatech.invoicegen/.MainActivity`.
 - **Evidence Verification:** Always capture physical screencaps (`screencap -p`) and inspect logcat (`adb logcat -d -s Capacitor/Console:* Capacitor:*`).
 
 ### B. Desktop Packaging (Electron)
 - **Windows:** `npm run package:exe` (`electron-builder --win nsis`).
 - **macOS:** `npm run package:mac` (`electron-builder --mac pkg`).
-- **Version Control:** Ensure `package.json`, `README.md`, and all update channels reflect the active version (currently `1.5.1.2`).
+- **Version Control:** Ensure `package.json`, `README.md`, and all update channels reflect the active version (currently `1.5.2`).
 
 ### C. Testing Standard
 - Unit & Integration: `npx vitest run`

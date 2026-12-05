@@ -1,5 +1,5 @@
 {
-  "appId": "com.invoicegen.app",
+  "appId": "com.octatech.invoicegen",
   "appName": "Invoice Gen",
   "webDir": "dist",
   "server": {

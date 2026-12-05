@@ -1,7 +1,7 @@
 // ─── Theme Context ──────────────────────────────────────────────────
 // Provides theme selection and options to the entire app.
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import type { ThemeOptions, ThemePreset } from '../types';
 import { resolveOptions } from '../themes';
 import { saveSystemMemory } from '../services/systemStorage';
@@ -64,13 +64,18 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [userOptionsByTheme, setUserOptionsByTheme] = useState<Record<string, Partial<ThemeOptions>>>(() => {
     try {
       const stored = localStorage.getItem(THEME_OPTIONS_MAP_KEY);
-      if (stored) return JSON.parse(stored);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      }
       // Migrate legacy single-theme options if present
       const legacy = localStorage.getItem(STORAGE_KEY + '-options');
       if (legacy) {
         const parsed = JSON.parse(legacy);
         const cur = loadFromStorage<{ themeId: string }>(STORAGE_KEY, { themeId: 'classic' }).themeId;
-        return { [cur]: parsed };
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return { [cur]: parsed };
+        }
       }
       return {};
     } catch {
@@ -78,13 +83,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
-  const [presets, setPresets] = useState<ThemePreset[]>(
-    () => loadFromStorage<ThemePreset[]>(PRESETS_KEY, [])
-  );
+  const [presets, setPresets] = useState<ThemePreset[]>(() => {
+    const loaded = loadFromStorage<ThemePreset[]>(PRESETS_KEY, []);
+    return Array.isArray(loaded) ? loaded : [];
+  });
 
-  const [clientDefaults, setClientDefaults] = useState<Record<string, string>>(
-    () => loadFromStorage<Record<string, string>>(CLIENT_DEFAULTS_KEY, {})
-  );
+  const [clientDefaults, setClientDefaults] = useState<Record<string, string>>(() => {
+    const loaded = loadFromStorage<Record<string, string>>(CLIENT_DEFAULTS_KEY, {});
+    return loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded : {};
+  });
 
   const getOptionsForTheme = useCallback((themeId: string): ThemeOptions => {
     const themeOverrides = userOptionsByTheme[themeId] || {};
@@ -128,48 +135,55 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     []
   );
 
+  // Persist theme settings cleanly outside state updaters (safe under StrictMode and rapid toggles)
+  const hasHydratedRef = useRef(false);
+  useEffect(() => {
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      return;
+    }
+    saveToStorage(STORAGE_KEY, { themeId: currentThemeId });
+    saveToStorage(THEME_OPTIONS_MAP_KEY, userOptionsByTheme);
+    saveToStorage(PRESETS_KEY, presets);
+
+    const timer = window.setTimeout(() => {
+      syncToSystemMemory(currentThemeId, userOptionsByTheme, presets);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [currentThemeId, userOptionsByTheme, presets, syncToSystemMemory]);
+
   const setThemeId = useCallback((id: string) => {
     setCurrentThemeId(id);
-    saveToStorage(STORAGE_KEY, { themeId: id });
-    syncToSystemMemory(id, userOptionsByTheme, presets);
-  }, [userOptionsByTheme, presets, syncToSystemMemory]);
+  }, []);
 
   const setOptions = useCallback((partial: Partial<ThemeOptions>) => {
     setUserOptionsByTheme((prev) => {
       const currentOverrides = prev[currentThemeId] || {};
-      const next = {
+      return {
         ...prev,
         [currentThemeId]: { ...currentOverrides, ...partial },
       };
-      saveToStorage(THEME_OPTIONS_MAP_KEY, next);
-      syncToSystemMemory(currentThemeId, next, presets);
-      return next;
     });
-  }, [currentThemeId, presets, syncToSystemMemory]);
+  }, [currentThemeId]);
 
   const setThemeOptions = useCallback((targetThemeId: string, partial: Partial<ThemeOptions>) => {
     setUserOptionsByTheme((prev) => {
       const currentOverrides = prev[targetThemeId] || {};
-      const next = {
+      return {
         ...prev,
         [targetThemeId]: { ...currentOverrides, ...partial },
       };
-      saveToStorage(THEME_OPTIONS_MAP_KEY, next);
-      syncToSystemMemory(targetThemeId, next, presets);
-      return next;
     });
-  }, [presets, syncToSystemMemory]);
+  }, []);
 
   const resetOptions = useCallback((targetThemeId?: string) => {
     const idToReset = targetThemeId || currentThemeId;
     setUserOptionsByTheme((prev) => {
       const next = { ...prev };
       delete next[idToReset];
-      saveToStorage(THEME_OPTIONS_MAP_KEY, next);
-      syncToSystemMemory(currentThemeId, next, presets);
       return next;
     });
-  }, [currentThemeId, presets, syncToSystemMemory]);
+  }, [currentThemeId]);
 
   const savePreset = useCallback((name: string) => {
     setPresets((prev) => {
@@ -180,37 +194,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         options,
         createdAt: new Date().toISOString(),
       };
-      const next = [...prev, preset];
-      saveToStorage(PRESETS_KEY, next);
-      syncToSystemMemory(currentThemeId, userOptionsByTheme, next);
-      return next;
+      return [...prev, preset];
     });
-  }, [currentThemeId, options, userOptionsByTheme, syncToSystemMemory]);
+  }, [currentThemeId, options]);
 
   const loadPreset = useCallback((presetId: string) => {
     const preset = presets.find((p) => p.id === presetId);
     if (!preset) return;
     setCurrentThemeId(preset.themeId);
-    setUserOptionsByTheme((prev) => {
-      const next = {
-        ...prev,
-        [preset.themeId]: preset.options,
-      };
-      saveToStorage(THEME_OPTIONS_MAP_KEY, next);
-      saveToStorage(STORAGE_KEY, { themeId: preset.themeId });
-      syncToSystemMemory(preset.themeId, next, presets);
-      return next;
-    });
-  }, [presets, syncToSystemMemory]);
+    setUserOptionsByTheme((prev) => ({
+      ...prev,
+      [preset.themeId]: preset.options,
+    }));
+  }, [presets]);
 
   const deletePreset = useCallback((presetId: string) => {
-    setPresets((prev) => {
-      const next = prev.filter((p) => p.id !== presetId);
-      saveToStorage(PRESETS_KEY, next);
-      syncToSystemMemory(currentThemeId, userOptionsByTheme, next);
-      return next;
-    });
-  }, [currentThemeId, userOptionsByTheme, syncToSystemMemory]);
+    setPresets((prev) => prev.filter((p) => p.id !== presetId));
+  }, []);
 
   const exportPresets = useCallback(() => {
     return JSON.stringify(presets, null, 2);
@@ -220,18 +220,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const imported = JSON.parse(json) as ThemePreset[];
       if (!Array.isArray(imported)) return false;
-      setPresets((prev) => {
-        const next = [...prev, ...imported];
-        saveToStorage(PRESETS_KEY, next);
-        syncToSystemMemory(currentThemeId, userOptionsByTheme, next);
-        return next;
-      });
+      setPresets((prev) => [...prev, ...imported]);
       return true;
     } catch (e) {
       console.error('Failed to import presets:', e);
       return false;
     }
-  }, [currentThemeId, userOptionsByTheme, syncToSystemMemory]);
+  }, []);
 
   const setClientDefault = useCallback((clientId: string, themeId: string | null) => {
     setClientDefaults((prev) => {
@@ -246,7 +241,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, []);
 
-  const value: ThemeContextValue = {
+  const value: ThemeContextValue = useMemo(() => ({
     currentThemeId,
     setThemeId,
     options,
@@ -263,7 +258,24 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     importPresets,
     clientDefaults,
     setClientDefault,
-  };
+  }), [
+    currentThemeId,
+    setThemeId,
+    options,
+    setOptions,
+    setThemeOptions,
+    resetOptions,
+    getOptionsForTheme,
+    getUserOptionsForTheme,
+    presets,
+    savePreset,
+    loadPreset,
+    deletePreset,
+    exportPresets,
+    importPresets,
+    clientDefaults,
+    setClientDefault,
+  ]);
 
   return (
     <ThemeContext.Provider value={value}>

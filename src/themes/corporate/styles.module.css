@@ -86,6 +86,9 @@
   font-size: 8.5pt;
   color: #64748b;
   margin-top: 2px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .invoiceMeta {
@@ -165,11 +168,14 @@
 .table th.numCol,
 .table td.numCol {
   text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .table th.centerCol,
 .table td.centerCol {
   text-align: center;
+  white-space: nowrap;
 }
 
 .table tr {
@@ -240,7 +246,8 @@
   break-inside: avoid;
 }
 
-.taxTable th {
+.taxTable th,
+.taxSummaryTable th {
   background-color: #f8fafc;
   border: 1px solid #cbd5e1;
   font-size: 7.5pt;
@@ -250,11 +257,13 @@
   color: #475569;
 }
 
-.taxTable th:first-child {
+.taxTable th:first-child,
+.taxSummaryTable th:first-child {
   text-align: left;
 }
 
-.taxTable td {
+.taxTable td,
+.taxSummaryTable td {
   border: 1px solid #e2e8f0;
   font-size: 8pt;
   padding: 4px 6px;
@@ -262,7 +271,8 @@
   color: #334155;
 }
 
-.taxTable td:first-child {
+.taxTable td:first-child,
+.taxSummaryTable td:first-child {
   text-align: left;
 }
 

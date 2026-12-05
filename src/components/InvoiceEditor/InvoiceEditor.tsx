@@ -953,9 +953,9 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
         </div>
 
         {/* LEFT PANE: HIGH-DENSITY EDITING FORM */}
-        <div className={`w-full lg:w-[480px] xl:w-[560px] 2xl:w-[640px] 3xl:w-[700px] bg-white border-r border-slate-200 flex-col shrink-0 overflow-hidden transition-all duration-200 ${mobileTab === 'editor' ? 'flex flex-1 lg:flex-initial' : 'hidden lg:flex'}`}>
+        <div className={`w-full lg:w-[480px] xl:w-[560px] 2xl:w-[640px] 3xl:w-[700px] bg-white border-r border-slate-200 flex-col shrink-0 overflow-hidden ${mobileTab === 'editor' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'}`}>
           {/* Form Tabs - Horizontally scrollable on mobile screens to prevent overlapping */}
-          <div className="px-2.5 xl:px-5 pt-2.5 xl:pt-4 pb-2 xl:pb-3 border-b border-slate-200 bg-slate-50/70 shrink-0 overflow-x-auto [scrollbar-width:none]">
+          <div className="px-2.5 xl:px-4 pt-2.5 xl:pt-4 pb-2 xl:pb-3 border-b border-slate-200 bg-slate-50/70 shrink-0 overflow-x-auto [scrollbar-width:none]">
             <SegmentedControl
               aria-label="Editor Form Tabs"
               selectedKeys={new Set([activeTab])}
@@ -968,19 +968,19 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
               }}
               className="flex min-w-max w-full bg-slate-200/70 p-0.5"
             >
-              <SegmentedControlItem id="items" className="text-[11px] xl:text-sm font-medium py-1 xl:py-1.5 px-2 xl:px-3 whitespace-nowrap shrink-0">
+              <SegmentedControlItem id="items" className="text-[11px] xl:text-xs font-medium py-1 xl:py-1.5 px-2 xl:px-2.5 whitespace-nowrap shrink-0">
                 Items ({invoiceData.items.length})
               </SegmentedControlItem>
-              <SegmentedControlItem id="parties" className="text-[11px] xl:text-sm font-medium py-1 xl:py-1.5 px-2 xl:px-3 whitespace-nowrap shrink-0">
+              <SegmentedControlItem id="parties" className="text-[11px] xl:text-xs font-medium py-1 xl:py-1.5 px-2 xl:px-2.5 whitespace-nowrap shrink-0">
                 Buyer &amp; Dates
               </SegmentedControlItem>
-              <SegmentedControlItem id="branding" className="text-[11px] xl:text-sm font-medium py-1 xl:py-1.5 px-2 xl:px-3 whitespace-nowrap shrink-0">
+              <SegmentedControlItem id="branding" className="text-[11px] xl:text-xs font-medium py-1 xl:py-1.5 px-2 xl:px-2.5 whitespace-nowrap shrink-0">
                 Logo &amp; Stamp
               </SegmentedControlItem>
-              <SegmentedControlItem id="payment" className="text-[11px] xl:text-sm font-medium py-1 xl:py-1.5 px-2 xl:px-3 whitespace-nowrap shrink-0">
+              <SegmentedControlItem id="payment" className="text-[11px] xl:text-xs font-medium py-1 xl:py-1.5 px-2 xl:px-2.5 whitespace-nowrap shrink-0">
                 Pay &amp; Terms
               </SegmentedControlItem>
-              <SegmentedControlItem id="styling" className="text-[11px] xl:text-sm font-medium py-1 xl:py-1.5 px-2 xl:px-3 whitespace-nowrap shrink-0">
+              <SegmentedControlItem id="styling" className="text-[11px] xl:text-xs font-medium py-1 xl:py-1.5 px-2 xl:px-2.5 whitespace-nowrap shrink-0">
                 Style &amp; Theme
               </SegmentedControlItem>
             </SegmentedControl>
@@ -2557,7 +2557,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                     title="HSN / SAC Code Column"
                     description="Show tax classification code column"
                     icon={RiTableLine}
-                    isSelected={activeOptions.showHsnSacColumn}
+                    isSelected={Boolean(activeOptions.showHsnSacColumn)}
                     onChange={(val) => setThemeOptions(themeId, { showHsnSacColumn: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2565,7 +2565,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                   <SwitchCard
                     title="Discount Column"
                     description="Show item-level discount percentage"
-                    isSelected={activeOptions.showDiscountColumn}
+                    isSelected={Boolean(activeOptions.showDiscountColumn)}
                     onChange={(val) => setThemeOptions(themeId, { showDiscountColumn: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2573,7 +2573,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                   <SwitchCard
                     title="Tax Summary Table"
                     description="Detailed CGST, SGST &amp; IGST rate breakdown"
-                    isSelected={activeOptions.showTaxSummaryTable}
+                    isSelected={Boolean(activeOptions.showTaxSummaryTable)}
                     onChange={(val) => setThemeOptions(themeId, { showTaxSummaryTable: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2581,7 +2581,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                   <SwitchCard
                     title="Amount in Words"
                     description="Formal Indian numbering nomenclature"
-                    isSelected={activeOptions.showAmountInWords}
+                    isSelected={Boolean(activeOptions.showAmountInWords)}
                     onChange={(val) => setThemeOptions(themeId, { showAmountInWords: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2597,7 +2597,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                     title="Bank Account Remittance"
                     description="Account number, IFSC, branch in footer"
                     icon={RiBankCardLine}
-                    isSelected={activeOptions.showBankDetails}
+                    isSelected={Boolean(activeOptions.showBankDetails)}
                     onChange={(val) => setThemeOptions(themeId, { showBankDetails: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2606,7 +2606,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                     title="Dynamic UPI QR Code"
                     description="Instant mobile payment QR on printed invoice"
                     icon={RiQrCodeLine}
-                    isSelected={activeOptions.showUpiQr}
+                    isSelected={Boolean(activeOptions.showUpiQr)}
                     onChange={(val) => setThemeOptions(themeId, { showUpiQr: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2615,7 +2615,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
                     title="Authorized Signatory &amp; Stamp"
                     description="Show signatory seal and signature line"
                     icon={RiShieldCheckLine}
-                    isSelected={activeOptions.showSignature}
+                    isSelected={Boolean(activeOptions.showSignature)}
                     onChange={(val) => setThemeOptions(themeId, { showSignature: val })}
                     className="border-slate-200 bg-slate-50/50"
                   />
@@ -2692,7 +2692,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({ invoiceId, onBack 
         </div>
 
         {/* RIGHT PANE: REAL-TIME LIVE PREVIEW CANVAS */}
-        <div className={`flex-1 bg-slate-100 overflow-auto p-2 sm:p-4 lg:p-6 relative ${mobileTab === 'preview' ? 'flex flex-col items-center' : 'hidden lg:flex'}`}>
+        <div className={`flex-1 min-w-0 bg-slate-100 overflow-auto p-2 sm:p-4 lg:p-6 relative ${mobileTab === 'preview' ? 'flex flex-col items-center' : 'hidden lg:flex lg:flex-col lg:items-center'}`}>
           <ThemePreview
             themeId={themeId}
             data={calculatedData}

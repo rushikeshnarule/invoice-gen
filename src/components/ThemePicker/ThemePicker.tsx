@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { getAllThemes, resolveOptions, getTheme } from '../../themes';
 import { useTheme } from '../../context/ThemeContext';
 import { useInvoices } from '../../context/InvoiceContext';
@@ -232,6 +233,18 @@ export const ThemePicker: React.FC = () => {
 
   // View mode: 'gallery' (Template Grid) or 'customize' (Live Studio 2-Pane)
   const [viewMode, setViewMode] = useState<'gallery' | 'customize'>('gallery');
+  const [showSwitchMenu, setShowSwitchMenu] = useState(false);
+  const [switchMenuPos, setSwitchMenuPos] = useState<{ top: number; left: number }>({ top: 56, left: 16 });
+  const switchTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!showSwitchMenu) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSwitchMenu(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [showSwitchMenu]);
 
   // Android hardware back button handler
   useNativeBackButton(
@@ -341,37 +354,70 @@ export const ThemePicker: React.FC = () => {
               <span className="font-bold text-xs sm:text-sm text-slate-900 truncate max-w-[140px] sm:max-w-none">
                 Customizing: {activeTheme.name}
               </span>
-              <div className="relative group">
+              <div className="relative">
                 <button
+                  ref={switchTriggerRef}
                   type="button"
+                  onClick={() => {
+                    if (!showSwitchMenu && switchTriggerRef.current) {
+                      const rect = switchTriggerRef.current.getBoundingClientRect();
+                      setSwitchMenuPos({
+                        top: Math.round(rect.bottom + 6),
+                        left: Math.max(8, Math.min(Math.round(rect.left), window.innerWidth - 268)),
+                      });
+                    }
+                    setShowSwitchMenu((open) => !open);
+                  }}
+                  aria-expanded={showSwitchMenu}
+                  aria-haspopup="menu"
                   className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md hover:bg-blue-100 flex items-center gap-1 cursor-pointer transition-colors"
                   title="Switch template"
                 >
                   <span>Switch</span>
                   <span className="text-[10px]">▾</span>
                 </button>
-                <div className="hidden group-hover:block absolute left-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-50 p-1.5 max-h-72 overflow-y-auto">
-                  {themes.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        setThemeId(t.id);
-                        setZoomLevel(t.paper.includes('80mm') && !t.paper.includes('A4') ? 1.0 : 0.85);
-                      }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between cursor-pointer ${
-                        t.id === currentThemeId
-                          ? 'bg-blue-50 font-bold text-blue-700'
-                          : 'hover:bg-slate-100 text-slate-700 font-medium'
-                      }`}
-                    >
-                      <span className="truncate">{t.name}</span>
-                      <span className="text-[10px] font-mono text-slate-500 shrink-0 ml-2">
-                        {t.paper.join('/')}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                {showSwitchMenu &&
+                  createPortal(
+                    <>
+                      <div
+                        className="fixed inset-0 z-[1000]"
+                        onClick={() => setShowSwitchMenu(false)}
+                      />
+                      <div
+                        role="menu"
+                        style={{
+                          position: 'fixed',
+                          top: `${switchMenuPos.top}px`,
+                          left: `${switchMenuPos.left}px`,
+                        }}
+                        className="w-64 bg-white border border-slate-200 rounded-xl shadow-xl z-[1001] p-1.5 max-h-72 overflow-y-auto"
+                      >
+                        {themes.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setThemeId(t.id);
+                              setZoomLevel(t.paper.includes('80mm') && !t.paper.includes('A4') ? 1.0 : 0.85);
+                              setShowSwitchMenu(false);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between cursor-pointer ${
+                              t.id === currentThemeId
+                                ? 'bg-blue-50 font-bold text-blue-700'
+                                : 'hover:bg-slate-100 text-slate-700 font-medium'
+                            }`}
+                          >
+                            <span className="truncate">{t.name}</span>
+                            <span className="text-[10px] font-mono text-slate-500 shrink-0 ml-2">
+                              {t.paper.join('/')}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </>,
+                    document.body
+                  )}
               </div>
               <span className="text-[10px] font-mono font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full shrink-0 hidden sm:inline">
                 {options.paper === '80mm' ? 'Thermal 80mm' : `${options.paper} Format`}
@@ -509,8 +555,8 @@ export const ThemePicker: React.FC = () => {
         <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
           {/* Live Preview Canvas */}
           <div
-            className={`flex-1 bg-slate-100 overflow-auto p-2 sm:p-4 lg:p-6 xl:p-8 relative ${
-              mobileTab === 'preview' ? 'flex flex-col items-center' : 'hidden lg:flex'
+            className={`flex-1 min-w-0 bg-slate-100 overflow-auto p-2 sm:p-4 lg:p-6 xl:p-8 relative ${
+              mobileTab === 'preview' ? 'flex flex-col items-center' : 'hidden lg:flex lg:flex-col lg:items-center'
             }`}
           >
             <ThemePreview
@@ -523,7 +569,7 @@ export const ThemePicker: React.FC = () => {
           </div>
 
           {/* Right Inspector Panel */}
-          <div className={`${mobileTab === 'options' ? 'flex flex-1 lg:flex-initial' : 'hidden lg:flex'}`}>
+          <div className={`${mobileTab === 'options' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex lg:flex-none'}`}>
             <ThemeOptionsPanel
               themeId={currentThemeId}
               options={options}

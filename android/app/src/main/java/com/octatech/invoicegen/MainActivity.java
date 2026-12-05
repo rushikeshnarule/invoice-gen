@@ -1,4 +1,4 @@
-package com.invoicegen.app;
+package com.octatech.invoicegen;
 
 import android.app.DownloadManager;
 import android.content.Context;
@@ -21,18 +21,21 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity {
 
     private boolean waitingForInstallPermission = false;
     private File downloadedUpdateFile = null;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean isDownloading = new AtomicBoolean(false);
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -188,116 +191,162 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void downloadAndInstallUpdate(final String downloadUrl, final String fileName) {
             if (context == null || webView == null || downloadUrl == null) return;
+            if (!isDownloading.compareAndSet(false, true)) return;
 
-            updateExecutor.execute(() -> {
-                HttpURLConnection connection = null;
-                InputStream input = null;
-                FileOutputStream output = null;
-                try {
-                    String currentUrl = downloadUrl;
-                    int redirects = 0;
-                    while (redirects < 8) {
-                        URL url = new URL(currentUrl);
-                        connection = (HttpURLConnection) url.openConnection();
-                        connection.setInstanceFollowRedirects(true);
-                        connection.setConnectTimeout(15000);
-                        connection.setReadTimeout(30000);
-                        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) InvoiceGen/1.5.1.2");
-                        connection.connect();
-                        int responseCode = connection.getResponseCode();
-                        if (responseCode == HttpURLConnection.HTTP_MOVED_PERM ||
-                            responseCode == HttpURLConnection.HTTP_MOVED_TEMP ||
-                            responseCode == HttpURLConnection.HTTP_SEE_OTHER ||
-                            responseCode == 307 || responseCode == 308) {
-                            String loc = connection.getHeaderField("Location");
-                            if (loc != null && !loc.isEmpty()) {
-                                connection.disconnect();
-                                currentUrl = loc;
-                                redirects++;
-                                continue;
+            try {
+                updateExecutor.execute(() -> {
+                    HttpURLConnection connection = null;
+                    InputStream input = null;
+                    FileOutputStream output = null;
+                    File partFile = null;
+                    try {
+                        String appVersion = "1.5.2";
+                        try {
+                            String pkgVersion = context.getPackageManager()
+                                .getPackageInfo(context.getPackageName(), 0).versionName;
+                            if (pkgVersion != null && !pkgVersion.trim().isEmpty()) {
+                                appVersion = pkgVersion.trim();
+                            }
+                        } catch (Exception ignored) {}
+
+                        String currentUrl = downloadUrl;
+                        int redirects = 0;
+                        while (redirects < 8) {
+                            URL url = new URL(currentUrl);
+                            connection = (HttpURLConnection) url.openConnection();
+                            connection.setInstanceFollowRedirects(true);
+                            connection.setConnectTimeout(15000);
+                            connection.setReadTimeout(30000);
+                            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) InvoiceGen/" + appVersion);
+                            connection.connect();
+                            int responseCode = connection.getResponseCode();
+                            if (responseCode == HttpURLConnection.HTTP_MOVED_PERM ||
+                                responseCode == HttpURLConnection.HTTP_MOVED_TEMP ||
+                                responseCode == HttpURLConnection.HTTP_SEE_OTHER ||
+                                responseCode == 307 || responseCode == 308) {
+                                String loc = connection.getHeaderField("Location");
+                                if (loc != null && !loc.isEmpty()) {
+                                    connection.disconnect();
+                                    currentUrl = new URL(new URL(currentUrl), loc).toString();
+                                    redirects++;
+                                    continue;
+                                }
+                            }
+                            if (responseCode != HttpURLConnection.HTTP_OK) {
+                                throw new Exception("HTTP server returned " + responseCode + " " + connection.getResponseMessage());
+                            }
+                            break;
+                        }
+                        if (redirects >= 8) {
+                            throw new Exception("Too many redirects while downloading update");
+                        }
+
+                        final int fileLength = connection != null ? connection.getContentLength() : -1;
+                        input = connection != null ? connection.getInputStream() : null;
+                        if (input == null) throw new Exception("Failed to open input stream");
+
+                        File cacheDir = context.getCacheDir();
+                        String rawName = (fileName != null && fileName.endsWith(".apk")) ? fileName : "invoice-gen-update.apk";
+                        String sanitizedName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                        String actualFileName = sanitizedName.endsWith(".apk") ? sanitizedName : "invoice-gen-update.apk";
+                        File outputFile = new File(cacheDir, actualFileName);
+                        partFile = new File(cacheDir, actualFileName + ".part");
+                        if (partFile.exists()) {
+                            partFile.delete();
+                        }
+                        output = new FileOutputStream(partFile);
+
+                        byte[] data = new byte[8192];
+                        long total = 0;
+                        int count;
+                        long startTime = System.currentTimeMillis();
+                        long lastProgressTime = 0;
+
+                        while ((count = input.read(data)) != -1) {
+                            total += count;
+                            output.write(data, 0, count);
+
+                            long now = System.currentTimeMillis();
+                            if (now - lastProgressTime >= 150) {
+                                lastProgressTime = now;
+                                final long finalTotal = total;
+                                final int percent = fileLength > 0 ? (int) ((total * 100) / fileLength) : 0;
+                                double elapsedSec = Math.max((now - startTime) / 1000.0, 0.001);
+                                final long speed = (long) (total / elapsedSec);
+
+                                webView.post(() -> {
+                                    webView.evaluateJavascript(
+                                        "if (window.__onAndroidUpdateProgress) { window.__onAndroidUpdateProgress(" +
+                                        percent + ", " + finalTotal + ", " + fileLength + ", " + speed + "); }",
+                                        null
+                                    );
+                                });
                             }
                         }
-                        if (responseCode != HttpURLConnection.HTTP_OK) {
-                            throw new Exception("HTTP server returned " + responseCode + " " + connection.getResponseMessage());
+
+                        output.flush();
+                        output.close();
+                        output = null;
+
+                        if (total < 102400) {
+                            throw new Exception("Downloaded APK is incomplete or too small (" + total + " bytes)");
                         }
-                        break;
-                    }
 
-                    final int fileLength = connection != null ? connection.getContentLength() : -1;
-                    input = connection != null ? connection.getInputStream() : null;
-                    if (input == null) throw new Exception("Failed to open input stream");
-
-                    File cacheDir = context.getCacheDir();
-                    String actualFileName = (fileName != null && fileName.endsWith(".apk")) ? fileName : "invoice-gen-update.apk";
-                    File outputFile = new File(cacheDir, actualFileName);
-                    if (outputFile.exists()) {
-                        outputFile.delete();
-                    }
-                    output = new FileOutputStream(outputFile);
-
-                    byte[] data = new byte[8192];
-                    long total = 0;
-                    int count;
-                    long startTime = System.currentTimeMillis();
-                    long lastProgressTime = 0;
-
-                    while ((count = input.read(data)) != -1) {
-                        total += count;
-                        output.write(data, 0, count);
-
-                        long now = System.currentTimeMillis();
-                        if (now - lastProgressTime >= 150) {
-                            lastProgressTime = now;
-                            final long finalTotal = total;
-                            final int percent = fileLength > 0 ? (int) ((total * 100) / fileLength) : 0;
-                            double elapsedSec = Math.max((now - startTime) / 1000.0, 0.001);
-                            final long speed = (long) (total / elapsedSec);
-
-                            webView.post(() -> {
-                                webView.evaluateJavascript(
-                                    "if (window.__onAndroidUpdateProgress) { window.__onAndroidUpdateProgress(" +
-                                    percent + ", " + finalTotal + ", " + fileLength + ", " + speed + "); }",
-                                    null
-                                );
-                            });
+                        byte[] magic = new byte[2];
+                        try (FileInputStream fis = new FileInputStream(partFile)) {
+                            if (fis.read(magic) < 2 || magic[0] != 0x50 || magic[1] != 0x4B) {
+                                throw new Exception("Downloaded update is not a valid APK package");
+                            }
                         }
+
+                        if (outputFile.exists() && !outputFile.delete()) {
+                            throw new Exception("Failed to replace previous update file");
+                        }
+                        if (!partFile.renameTo(outputFile)) {
+                            throw new Exception("Failed to finalize update package");
+                        }
+
+                        downloadedUpdateFile = outputFile;
+
+                        final String filePath = outputFile.getAbsolutePath();
+                        final long finalTotal = total;
+                        webView.post(() -> {
+                            webView.evaluateJavascript(
+                                "if (window.__onAndroidUpdateProgress) { window.__onAndroidUpdateProgress(100, " +
+                                finalTotal + ", " + finalTotal + ", 0); } " +
+                                "if (window.__onAndroidUpdateDownloaded) { window.__onAndroidUpdateDownloaded('" +
+                                filePath.replace("\\", "\\\\").replace("'", "\\'") + "'); }",
+                                null
+                            );
+                        });
+
+                        // Trigger native installer prompt
+                        webView.post(() -> activity.installApk(outputFile));
+
+                    } catch (final Exception e) {
+                        e.printStackTrace();
+                        if (partFile != null && partFile.exists()) {
+                            partFile.delete();
+                        }
+                        webView.post(() -> {
+                            String safeMsg = e.getMessage() != null ? e.getMessage().replace("'", "\\'") : "Download failed";
+                            webView.evaluateJavascript(
+                                "if (window.__onAndroidUpdateError) { window.__onAndroidUpdateError('" + safeMsg + "'); }",
+                                null
+                            );
+                        });
+                    } finally {
+                        try {
+                            if (output != null) output.close();
+                            if (input != null) input.close();
+                        } catch (Exception ignored) {}
+                        if (connection != null) connection.disconnect();
+                        isDownloading.set(false);
                     }
-
-                    output.flush();
-                    downloadedUpdateFile = outputFile;
-
-                    final String filePath = outputFile.getAbsolutePath();
-                    final long finalTotal = total;
-                    webView.post(() -> {
-                        webView.evaluateJavascript(
-                            "if (window.__onAndroidUpdateProgress) { window.__onAndroidUpdateProgress(100, " +
-                            finalTotal + ", " + finalTotal + ", 0); } " +
-                            "if (window.__onAndroidUpdateDownloaded) { window.__onAndroidUpdateDownloaded('" +
-                            filePath.replace("\\", "\\\\").replace("'", "\\'") + "'); }",
-                            null
-                        );
-                    });
-
-                    // Trigger native installer prompt
-                    webView.post(() -> activity.installApk(outputFile));
-
-                } catch (final Exception e) {
-                    e.printStackTrace();
-                    webView.post(() -> {
-                        String safeMsg = e.getMessage() != null ? e.getMessage().replace("'", "\\'") : "Download failed";
-                        webView.evaluateJavascript(
-                            "if (window.__onAndroidUpdateError) { window.__onAndroidUpdateError('" + safeMsg + "'); }",
-                            null
-                        );
-                    });
-                } finally {
-                    try {
-                        if (output != null) output.close();
-                        if (input != null) input.close();
-                    } catch (Exception ignored) {}
-                    if (connection != null) connection.disconnect();
-                }
-            });
+                });
+            } catch (Exception e) {
+                isDownloading.set(false);
+            }
         }
 
         @JavascriptInterface

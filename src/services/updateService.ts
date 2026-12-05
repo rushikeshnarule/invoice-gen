@@ -52,7 +52,7 @@ export function getAppVersion(): string {
   if (typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__) {
     return String(__APP_VERSION__).replace(/^v/i, "").trim();
   }
-  return "1.5.1.2";
+  return "1.5.2";
 }
 
 export const CURRENT_APP_VERSION = getAppVersion();
@@ -84,12 +84,12 @@ export function compareSemver(v1: string, v2: string): number {
 export function detectPlatform(): { platform: "windows" | "macos" | "android" | "web" | "linux"; arch?: string } {
   // 1. Prioritize native desktop bridge if running inside Electron
   if (typeof window !== "undefined") {
-    const desktop = (window as unknown as { invoiceDesktop?: { platform?: string; isDesktop?: boolean } }).invoiceDesktop;
+    const desktop = (window as unknown as { invoiceDesktop?: { platform?: string; arch?: string; isDesktop?: boolean } }).invoiceDesktop;
     if (desktop?.platform === "win32") {
       return { platform: "windows", arch: "x64" };
     }
     if (desktop?.platform === "darwin") {
-      return { platform: "macos", arch: "arm64" };
+      return { platform: "macos", arch: desktop.arch === "x64" ? "x64" : "arm64" };
     }
   }
 
@@ -151,16 +151,21 @@ export function getRecommendedAsset(assets: ReleaseAsset[]): ReleaseAsset | null
   }
 
   if (platform === "macos") {
-    // Fallback: PKG or DMG
-    if (arch === "arm64") {
-      const armPkg = assets.find((a) => a.name.toLowerCase().includes("arm64") && a.name.toLowerCase().endsWith(".pkg"));
-      if (armPkg) return armPkg;
+    // Fallback: PKG, DMG, or ZIP matching detected architecture first
+    if (arch) {
+      const archPkg = assets.find((a) => a.name.toLowerCase().includes(arch) && a.name.toLowerCase().endsWith(".pkg"));
+      if (archPkg) return archPkg;
+      const archDmg = assets.find((a) => a.name.toLowerCase().includes(arch) && a.name.toLowerCase().endsWith(".dmg"));
+      if (archDmg) return archDmg;
     }
     const pkg = assets.find((a) => a.name.toLowerCase().endsWith(".pkg"));
     if (pkg) return pkg;
 
     const dmg = assets.find((a) => a.name.toLowerCase().endsWith(".dmg"));
     if (dmg) return dmg;
+
+    const zip = assets.find((a) => a.name.toLowerCase().endsWith(".zip"));
+    if (zip) return zip;
   }
 
   if (platform === "android") {
@@ -357,7 +362,7 @@ export function isNativeAppEnvironment(): boolean {
 export async function downloadUpdate(
   asset: ReleaseAsset,
   onProgress?: (progress: DownloadProgress) => void
-): Promise<{ success: boolean; filePath?: string; error?: string }> {
+): Promise<{ success: boolean; filePath?: string; alreadyInstalled?: boolean; error?: string }> {
   // 1. Desktop Electron IPC bridge
   const desktop = typeof window !== "undefined" ? (window as unknown as {
     invoiceDesktop?: {
@@ -408,7 +413,7 @@ export async function downloadUpdate(
 
       win.__onAndroidUpdateDownloaded = (filePath: string) => {
         cleanup();
-        resolve({ success: true, filePath });
+        resolve({ success: true, filePath, alreadyInstalled: true });
       };
 
       win.__onAndroidUpdateError = (error: string) => {
@@ -505,6 +510,11 @@ export async function runInAppUpdate(options: {
 
     onStateChange?.("downloaded", downloadRes.filePath);
     if (!downloadRes.filePath) {
+      return { success: true, filePath: downloadRes.filePath };
+    }
+
+    if (downloadRes.alreadyInstalled) {
+      onStateChange?.("installing", downloadRes.filePath);
       return { success: true, filePath: downloadRes.filePath };
     }
 

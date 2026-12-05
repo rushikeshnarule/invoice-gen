@@ -18,6 +18,7 @@ if (!sessionToken && typeof process !== 'undefined' && process.env && process.en
 contextBridge.exposeInMainWorld('invoiceDesktop', {
   isDesktop: true,
   platform: process.platform,
+  arch: process.arch,
   appVersion: appVersion,
   getAppVersion: () => ipcRenderer.invoke('desktop:get-app-version'),
   sessionToken: sessionToken,

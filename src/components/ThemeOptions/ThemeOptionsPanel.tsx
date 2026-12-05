@@ -328,7 +328,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
               title="HSN / SAC Code Column"
               description="Show GST tax code for each line item"
               icon={RiTableLine}
-              isSelected={options.showHsnSacColumn}
+              isSelected={Boolean(options.showHsnSacColumn)}
               onChange={(val) => onChange({ showHsnSacColumn: val })}
               className="border-slate-200 bg-white hover:bg-slate-50"
             />
@@ -336,7 +336,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
             <SwitchCard
               title="Discount Column"
               description="Item-level percentage discount deductions"
-              isSelected={options.showDiscountColumn}
+              isSelected={Boolean(options.showDiscountColumn)}
               onChange={(val) => onChange({ showDiscountColumn: val })}
               className="border-slate-200 bg-white hover:bg-slate-50"
             />
@@ -351,7 +351,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
                   title="Tax Summary Table"
                   description="CGST, SGST &amp; IGST rate summary table"
                   icon={RiFileList3Line}
-                  isSelected={options.showTaxSummaryTable}
+                  isSelected={Boolean(options.showTaxSummaryTable)}
                   onChange={(val) => onChange({ showTaxSummaryTable: val })}
                   className="border-slate-200 bg-white hover:bg-slate-50"
                 />
@@ -360,7 +360,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
                   title="Amount in Words"
                   description="Indian numbering nomenclature (Lakhs &amp; Crores)"
                   icon={RiShieldCheckLine}
-                  isSelected={options.showAmountInWords}
+                  isSelected={Boolean(options.showAmountInWords)}
                   onChange={(val) => onChange({ showAmountInWords: val })}
                   className="border-slate-200 bg-white hover:bg-slate-50"
                 />
@@ -409,7 +409,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
               title="Bank Account Details"
               description="Bank name, account number, IFSC code"
               icon={RiBankCardLine}
-              isSelected={options.showBankDetails}
+              isSelected={Boolean(options.showBankDetails)}
               onChange={(val) => onChange({ showBankDetails: val })}
               className="border-slate-200 bg-white hover:bg-slate-50"
             />
@@ -418,7 +418,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
               title="UPI QR Code"
               description="Scan-to-pay QR code with instant VPA link"
               icon={RiQrCodeLine}
-              isSelected={options.showUpiQr}
+              isSelected={Boolean(options.showUpiQr)}
               onChange={(val) => onChange({ showUpiQr: val })}
               className="border-slate-200 bg-white hover:bg-slate-50"
             />
@@ -426,7 +426,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
             <SwitchCard
               title="Authorized Signature Block"
               description="Signature line and authorized signatory name"
-              isSelected={options.showSignature}
+              isSelected={Boolean(options.showSignature)}
               onChange={(val) => onChange({ showSignature: val })}
               className="border-slate-200 bg-white hover:bg-slate-50"
             />
@@ -434,7 +434,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
             <SwitchCard
               title="Company Stamp / Seal"
               description="Display official company seal / rubber stamp"
-              isSelected={options.showStamp}
+              isSelected={Boolean(options.showStamp)}
               onChange={(val) => onChange({ showStamp: val })}
               className="border-slate-200 bg-white hover:bg-slate-50"
             />
@@ -447,7 +447,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
               <SwitchCard
                 title="Customer Notes"
                 description="Custom message or delivery notes"
-                isSelected={options.showNotes}
+                isSelected={Boolean(options.showNotes)}
                 onChange={(val) => onChange({ showNotes: val })}
                 className="border-slate-200 bg-white hover:bg-slate-50"
               />
@@ -455,14 +455,14 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
               <SwitchCard
                 title="Terms &amp; Conditions"
                 description="Payment terms, interest rates, jurisdiction"
-                isSelected={options.showTerms}
+                isSelected={Boolean(options.showTerms)}
                 onChange={(val) => onChange({ showTerms: val })}
                 className="border-slate-200 bg-white hover:bg-slate-50"
               />
 
               <SwitchCard
                 title='Show "Thank You" Line'
-                isSelected={options.showThankYouFooter}
+                isSelected={Boolean(options.showThankYouFooter)}
                 onChange={(val) => onChange({ showThankYouFooter: val })}
                 className="border-slate-200 bg-white hover:bg-slate-50"
               />
@@ -473,7 +473,7 @@ export const ThemeOptionsPanel: React.FC<ThemeOptionsPanelProps> = ({
                   type="text"
                   value={options.footerText}
                   onChange={(e) => onChange({ footerText: e.target.value })}
-                  placeholder="e.g. Registered with MSME / Subject to Mumbai Jurisdiction"
+                  placeholder="e.g. MSME Reg / Subject to Jurisdiction"
                   className="w-full px-3 py-2 xl:py-2.5 rounded-lg xl:rounded-xl bg-white text-slate-900 border border-slate-300 text-xs xl:text-sm outline-none focus:border-blue-600"
                 />
               </div>

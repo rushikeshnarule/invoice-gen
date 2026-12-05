@@ -522,6 +522,35 @@ async function startLocalServer(distPath) {
   });
 }
 
+function closeLocalServer() {
+  if (!server) return;
+  const activeServer = server;
+  server = null;
+  try {
+    activeServer.close();
+  } catch {}
+  try {
+    if (typeof activeServer.closeAllConnections === 'function') {
+      activeServer.closeAllConnections();
+    }
+  } catch {}
+}
+
+function shutdownForUpdate() {
+  closeLocalServer();
+  try {
+    app.releaseSingleInstanceLock();
+  } catch {}
+  BrowserWindow.getAllWindows().forEach((w) => {
+    try {
+      w.destroy();
+    } catch {}
+  });
+  setTimeout(() => {
+    app.exit(0);
+  }, 150);
+}
+
 function setupApplicationMenu() {
   if (isMac) {
     const template = [
@@ -1156,6 +1185,68 @@ ipcMain.handle('desktop:download-update', async (_event, { downloadUrl, fileName
   }
 });
 
+function escapeShellDoubleQuoted(value) {
+  return String(value).replace(/(["\\$`])/g, '\\$1');
+}
+
+function buildWindowsKillWaitBlock() {
+  return `:: Force kill parent Electron process tree and any lingering instances
+taskkill /f /t /pid %PARENT_PID% >nul 2>&1
+taskkill /f /t /im "%EXE_NAME%" >nul 2>&1
+taskkill /f /t /im "Invoice Gen.exe" >nul 2>&1
+
+:: Poll up to 20 iterations until all matching Electron processes exit
+set WAIT_COUNT=0
+:WAIT_EXIT_LOOP
+set /a WAIT_COUNT+=1
+set "STILL_RUNNING=0"
+tasklist /FI "IMAGENAME eq %EXE_NAME%" /FO CSV /NH 2>nul | findstr /B /I /C:"\\"%EXE_NAME%\\"" >nul 2>&1
+if not errorlevel 1 set "STILL_RUNNING=1"
+tasklist /FI "IMAGENAME eq Invoice Gen.exe" /FO CSV /NH 2>nul | findstr /B /I /C:"\\"Invoice Gen.exe\\"" >nul 2>&1
+if not errorlevel 1 set "STILL_RUNNING=1"
+if "!STILL_RUNNING!"=="0" goto PROC_EXITED
+taskkill /f /t /pid %PARENT_PID% >nul 2>&1
+taskkill /f /t /im "%EXE_NAME%" >nul 2>&1
+taskkill /f /t /im "Invoice Gen.exe" >nul 2>&1
+if !WAIT_COUNT! geq 20 goto PROC_EXITED
+ping -n 2 127.0.0.1 >nul
+goto WAIT_EXIT_LOOP
+:PROC_EXITED`;
+}
+
+function buildDarwinKillWaitBlock() {
+  return `# Gracefully terminate parent Electron process and helpers, then force-kill if still alive
+kill -TERM "$PARENT_PID" 2>/dev/null || true
+pkill -TERM -x "Invoice Gen" 2>/dev/null || true
+pkill -TERM -x "Invoice Gen Helper" 2>/dev/null || true
+pkill -TERM -x "Invoice Gen Helper (Renderer)" 2>/dev/null || true
+pkill -TERM -x "Invoice Gen Helper (GPU)" 2>/dev/null || true
+pkill -TERM -x "Invoice Gen Helper (Plugin)" 2>/dev/null || true
+
+for i in {1..10}; do
+  if ! kill -0 "$PARENT_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 0.5
+done
+
+if kill -0 "$PARENT_PID" 2>/dev/null; then
+  kill -9 "$PARENT_PID" 2>/dev/null || true
+fi
+pkill -9 -x "Invoice Gen" 2>/dev/null || true
+pkill -9 -x "Invoice Gen Helper" 2>/dev/null || true
+pkill -9 -x "Invoice Gen Helper (Renderer)" 2>/dev/null || true
+pkill -9 -x "Invoice Gen Helper (GPU)" 2>/dev/null || true
+pkill -9 -x "Invoice Gen Helper (Plugin)" 2>/dev/null || true
+
+for i in {1..10}; do
+  if ! kill -0 "$PARENT_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 0.5
+done`;
+}
+
 ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
   if (!filePath) {
     return { success: false, error: 'Update package file not specified' };
@@ -1213,13 +1304,13 @@ ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
       }
 
       if (isWin && targetAsar) {
-        // Windows updater: detached helper script waits for parent process to exit,
+        // Windows updater: detached helper script waits for parent process tree to exit,
         // copies updated app.asar into place, relaunches application, and cleans up.
         const updaterBat = path.join(os.tmpdir(), `invoice-gen-update-${Date.now()}.cmd`);
         const appExe = process.execPath;
         const parentPid = process.pid;
         const exeName = path.basename(appExe);
-        const cleanNewAsar = filePath.replace(/"/g, '');
+        const cleanNewAsar = resolvedPath.replace(/"/g, '');
         const cleanTargetAsar = targetAsar.replace(/"/g, '');
         const cleanAppExe = appExe.replace(/"/g, '');
 
@@ -1231,11 +1322,7 @@ set "NEW_ASAR=${cleanNewAsar}"
 set "TARGET_ASAR=${cleanTargetAsar}"
 set "APP_EXE=${cleanAppExe}"
 
-:: Force kill parent Electron process and any lingering child handles
-taskkill /f /pid %PARENT_PID% >nul 2>&1
-timeout /t 1 /nobreak >nul
-taskkill /f /im "%EXE_NAME%" >nul 2>&1
-timeout /t 1 /nobreak >nul
+${buildWindowsKillWaitBlock()}
 
 set RETRY=0
 :RETRY_LOOP
@@ -1243,7 +1330,7 @@ set /a RETRY+=1
 copy /y "%NEW_ASAR%" "%TARGET_ASAR%" >nul 2>&1
 if not errorlevel 1 goto DONE
 if !RETRY! geq 30 goto FAILED
-timeout /t 1 /nobreak >nul
+ping -n 2 127.0.0.1 >nul
 goto RETRY_LOOP
 
 :DONE
@@ -1253,6 +1340,8 @@ start "" "%APP_EXE%"
 exit /b 0
 
 :FAILED
+start "" "%APP_EXE%"
+(goto) 2>nul & del "%~f0"
 exit /b 1
 `;
         fs.writeFileSync(updaterBat, batContent, 'utf8');
@@ -1264,42 +1353,50 @@ exit /b 1
         });
         child.unref();
 
-        if (server) {
-          try { server.close(); } catch {}
-          server = null;
-        }
-        setTimeout(() => {
-          app.exit(0);
-        }, 300);
+        shutdownForUpdate();
         return { success: true };
       }
 
       if (isDarwin && targetAsar) {
-        // macOS updater: replaces app.asar inside Invoice Gen.app/Contents/Resources/
-        // and immediately re-opens the application bundle.
+        // macOS updater: verify bundle is writable before quitting so read-only /Volumes DMGs
+        // or locked bundles can cleanly fall back to .dmg / .pkg in the UI.
         const appBundle = path.resolve(process.resourcesPath, '..', '..');
+        if (appBundle.startsWith('/Volumes/')) {
+          return { success: false, error: 'App bundle is read-only; switching to macOS installer package.' };
+        }
+        try {
+          originalFs.accessSync(targetAsar, fs.constants.W_OK);
+          originalFs.accessSync(path.dirname(targetAsar), fs.constants.W_OK);
+        } catch {
+          return { success: false, error: 'App bundle is read-only; switching to macOS installer package.' };
+        }
+
         const updaterSh = path.join(os.tmpdir(), `invoice-gen-update-${Date.now()}.sh`);
         const parentPid = process.pid;
         const shContent = `#!/bin/bash
 PARENT_PID="${parentPid}"
-NEW_ASAR="${filePath}"
-TARGET_ASAR="${targetAsar}"
-APP_BUNDLE="${appBundle}"
+NEW_ASAR="${escapeShellDoubleQuoted(resolvedPath)}"
+TARGET_ASAR="${escapeShellDoubleQuoted(targetAsar)}"
+APP_BUNDLE="${escapeShellDoubleQuoted(appBundle)}"
 
-# Force terminate parent Electron process and any lingering helper instances
-kill -9 "$PARENT_PID" 2>/dev/null
-pkill -f "Invoice Gen" 2>/dev/null
-sleep 1
+${buildDarwinKillWaitBlock()}
 
+UPDATED=0
 for i in {1..30}; do
   if cp -f "$NEW_ASAR" "$TARGET_ASAR" 2>/dev/null; then
     rm -f "$NEW_ASAR"
-    open "$APP_BUNDLE"
-    rm -f "$0"
-    exit 0
+    xattr -dr com.apple.quarantine "$APP_BUNDLE" 2>/dev/null || true
+    UPDATED=1
+    break
   fi
   sleep 1
 done
+
+open "$APP_BUNDLE"
+rm -f "$0"
+if [ "$UPDATED" -eq 1 ]; then
+  exit 0
+fi
 exit 1
 `;
         fs.writeFileSync(updaterSh, shContent, { mode: 0o755 });
@@ -1310,26 +1407,32 @@ exit 1
         });
         child.unref();
 
-        if (server) {
-          try { server.close(); } catch {}
-          server = null;
-        }
-        setTimeout(() => {
-          app.exit(0);
-        }, 300);
+        shutdownForUpdate();
         return { success: true };
       }
     }
 
-    // ─── Format 2: Windows Installer Fallback (Silent Mode /S, No GUI Wizard) ───
+    // ─── Format 2: Windows Installer Fallback (Silent Mode /S for Setup, Direct Launch for Portable) ───
     if (isWin && ext === '.exe') {
-      const isSetup = path.basename(filePath).toLowerCase().includes('setup');
+      const isSetup = path.basename(resolvedPath).toLowerCase().includes('setup');
       const updaterBat = path.join(os.tmpdir(), `invoice-gen-installer-${Date.now()}.cmd`);
       const parentPid = process.pid;
       const appExe = process.execPath;
       const exeName = path.basename(appExe);
-      const cleanInstaller = filePath.replace(/"/g, '');
+      const cleanInstaller = resolvedPath.replace(/"/g, '');
       const cleanAppExe = appExe.replace(/"/g, '');
+
+      const launchBlock = isSetup
+        ? `:: Launch Setup installer silently and wait for completion
+start "" /wait "%INSTALLER%" /S
+
+:: Relaunch updated application
+start "" "%APP_EXE%"
+
+:: Cleanup Setup installer and script
+del /f /q "%INSTALLER%" >nul 2>&1`
+        : `:: Launch portable executable without /wait and do not delete the live running exe
+start "" "%INSTALLER%"`;
 
       const batContent = `@echo off
 setlocal enabledelayedexpansion
@@ -1338,20 +1441,9 @@ set "EXE_NAME=${exeName}"
 set "INSTALLER=${cleanInstaller}"
 set "APP_EXE=${cleanAppExe}"
 
-:: Force kill parent Electron process and any lingering instances so setup has zero file locks
-taskkill /f /pid %PARENT_PID% >nul 2>&1
-timeout /t 1 /nobreak >nul
-taskkill /f /im "%EXE_NAME%" >nul 2>&1
-timeout /t 1 /nobreak >nul
+${buildWindowsKillWaitBlock()}
 
-:: Launch installer silently if setup, or interactive
-${isSetup ? 'start "" /wait "%INSTALLER%" /S' : 'start "" /wait "%INSTALLER%"'}
-
-:: Relaunch updated application
-start "" "%APP_EXE%"
-
-:: Cleanup installer and script
-del /f /q "%INSTALLER%" >nul 2>&1
+${launchBlock}
 (goto) 2>nul & del "%~f0"
 exit /b 0
 `;
@@ -1364,13 +1456,7 @@ exit /b 0
       });
       child.unref();
 
-      if (server) {
-        try { server.close(); } catch {}
-        server = null;
-      }
-      setTimeout(() => {
-        app.exit(0);
-      }, 300);
+      shutdownForUpdate();
       return { success: true };
     }
 
@@ -1378,18 +1464,54 @@ exit /b 0
     if (isDarwin) {
       const parentPid = process.pid;
       const updaterSh = path.join(os.tmpdir(), `invoice-gen-installer-${Date.now()}.sh`);
-      const shContent = `#!/bin/bash
-PARENT_PID="${parentPid}"
-INSTALLER="${filePath}"
+      const rawBundle = process.resourcesPath ? path.resolve(process.resourcesPath, '..', '..') : '';
+      const currentParent = (rawBundle.endsWith('.app') && !rawBundle.startsWith('/Volumes/'))
+        ? path.dirname(rawBundle)
+        : '';
 
-# Force terminate parent Electron process and lingering helpers
-kill -9 "$PARENT_PID" 2>/dev/null
-pkill -f "Invoice Gen" 2>/dev/null
-sleep 1
+      const installBlock = ext === '.dmg'
+        ? `CURRENT_PARENT="${escapeShellDoubleQuoted(currentParent)}"
+DEST_APP=""
+if [ -n "$CURRENT_PARENT" ] && [ -w "$CURRENT_PARENT" ]; then
+  DEST_APP="$CURRENT_PARENT/Invoice Gen.app"
+elif [ -w "/Applications" ]; then
+  DEST_APP="/Applications/Invoice Gen.app"
+fi
+
+if [ -n "$DEST_APP" ]; then
+  MNT_DIR=$(mktemp -d /tmp/invoice-gen-dmg.XXXXXX)
+  if [ -n "$MNT_DIR" ] && hdiutil attach -nobrowse -readonly -mountpoint "$MNT_DIR" "$INSTALLER" >/dev/null 2>&1; then
+    FOUND_APP=$(find "$MNT_DIR" -maxdepth 2 -type d -name "*.app" | head -n 1)
+    if [ -n "$FOUND_APP" ] && [ -d "$FOUND_APP" ]; then
+      if rm -rf "$DEST_APP" && ditto "$FOUND_APP" "$DEST_APP"; then
+        xattr -dr com.apple.quarantine "$DEST_APP" 2>/dev/null || true
+        hdiutil detach "$MNT_DIR" -quiet 2>/dev/null || hdiutil detach "$MNT_DIR" -force -quiet 2>/dev/null || true
+        rmdir "$MNT_DIR" 2>/dev/null || true
+        rm -f "$INSTALLER"
+        open "$DEST_APP"
+        rm -f "$0"
+        exit 0
+      fi
+    fi
+    hdiutil detach "$MNT_DIR" -quiet 2>/dev/null || hdiutil detach "$MNT_DIR" -force -quiet 2>/dev/null || true
+  fi
+  rmdir "$MNT_DIR" 2>/dev/null || true
+fi
 
 open "$INSTALLER"
 rm -f "$0"
-exit 0
+exit 0`
+        : `open "$INSTALLER"
+rm -f "$0"
+exit 0`;
+
+      const shContent = `#!/bin/bash
+PARENT_PID="${parentPid}"
+INSTALLER="${escapeShellDoubleQuoted(resolvedPath)}"
+
+${buildDarwinKillWaitBlock()}
+
+${installBlock}
 `;
       fs.writeFileSync(updaterSh, shContent, { mode: 0o755 });
 
@@ -1399,22 +1521,16 @@ exit 0
       });
       child.unref();
 
-      if (server) {
-        try { server.close(); } catch {}
-        server = null;
-      }
-      setTimeout(() => {
-        app.exit(0);
-      }, 300);
+      shutdownForUpdate();
       return { success: true };
     }
 
-    const child = spawn('xdg-open', [filePath], {
+    const child = spawn('xdg-open', [resolvedPath], {
       detached: true,
       stdio: 'ignore',
     });
     child.unref();
-    app.exit(0);
+    shutdownForUpdate();
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1425,10 +1541,7 @@ app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {
   if (!isMac) {
-    if (server) {
-      server.close();
-      server = null;
-    }
+    closeLocalServer();
     app.quit();
   }
 });
@@ -1440,8 +1553,5 @@ app.on('activate', () => {
 });
 
 app.on('before-quit', () => {
-  if (server) {
-    server.close();
-    server = null;
-  }
+  closeLocalServer();
 });

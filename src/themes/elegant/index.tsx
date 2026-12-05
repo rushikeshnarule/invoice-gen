@@ -10,6 +10,7 @@ import {
   getTaxColumnHeader,
   getCurrencySymbol,
   getNumberFormat,
+  formatAddressLine,
 } from '../themeHelpers';
 import { formatCurrency, formatNumber, formatDate, QRCodeView } from '../../utils';
 import styles from './styles.module.css';
@@ -49,7 +50,7 @@ export const ElegantTheme: React.FC<ThemeComponentProps> = ({ data, options }) =
           )}
           <div className={styles.brandName}>{data.business?.name || ''}</div>
           <div className={styles.brandAddress}>
-            {data.business?.address}, {data.business?.city}, {data.business?.state} {data.business?.pincode}
+            {formatAddressLine([data.business?.address, data.business?.city, data.business?.state], data.business?.pincode, ' ')}
             {isUS ? (
               <>
                 {data.business?.ein && ` | EIN: ${data.business?.ein}`}
@@ -76,8 +77,10 @@ export const ElegantTheme: React.FC<ThemeComponentProps> = ({ data, options }) =
           <div className={styles.sectionLabel}>Billed to</div>
           <div className={styles.clientName}>{data.client?.name || ''}</div>
           <div className={styles.clientMeta}>
-            <div>{data.client?.address}</div>
-            <div>{data.client?.city}, {data.client?.state} {data.client?.pincode}</div>
+            {data.client?.address && <div>{data.client.address}</div>}
+            {formatAddressLine([data.client?.city, data.client?.state], data.client?.pincode, ' ') && (
+              <div>{formatAddressLine([data.client?.city, data.client?.state], data.client?.pincode, ' ')}</div>
+            )}
             {data.client?.phone && <div>Phone: {data.client?.phone}</div>}
             {isUS ? (
               <>

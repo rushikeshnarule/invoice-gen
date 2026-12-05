@@ -184,3 +184,28 @@ This document records technical defects, debugging insights, architectural lesso
 - **Defect:** `importOfflineBackup()` rejected valid JSON backups whenever `cleanInvoices.length === 0`, preventing restoration of backups containing only saved `products` or `clients`.
 - **Permanent Solution:**
   - Allowed restoration when a backup has valid `invoices`, `products`, or `clients`.
+
+### Lesson 7.3: HSN/SAC Column & Dynamic UPI QR Code Toggle Stability and Responsive Table/Footer Layout
+- **Defect:** Toggling `showHsnSacColumn` or `showUpiQr` ON ↔ OFF could drop rapid back-to-back state updates under React 19 `<StrictMode>`, shift the Authorized Signatory block to the left when QR was hidden in remote themes, wrap `Qty` / `Total` headers onto two lines (`1.00 / Nos`), misalign `.taxSummaryTable` headers in `Bold`/`Corporate`, expand the editor left pane (`lg:flex-initial`), clip the `/design` `Switch ▾` dropdown, and render `"Only Only"` or dangling address commas in Contractor/built-in templates.
+- **Root Cause:**
+  1. `ThemeContext` called `saveToStorage` and un-debounced `syncToSystemMemory` inside React state updaters (`setUserOptionsByTheme`), while `resolveOptions` did not filter `undefined`/`null` overrides so controlled `SwitchCard` states could become uncontrolled.
+  2. `DynamicRemoteTheme.tsx` used fixed mismatched column `%` widths without `whiteSpace: 'nowrap'`, omitted `marginLeft: 'auto'` on the signatory block beside `justifyContent: 'space-between'`, left `HSN/SAC` visible in Contractor `contractor-tax-schedule` when `showHsn` was false, and appended `" Only"` to strings from `amountInWords()`.
+  3. `bold/styles.module.css` and `corporate/styles.module.css` styled `.taxTable th/td` without `.taxSummaryTable th/td`, and built-in table themes lacked `white-space: nowrap` on `.numCol`/`.centerCol`.
+- **Permanent Solution:**
+  1. Moved persistence/sync out of state updaters into debounced `useEffect` in `ThemeContext.tsx`, coerced boolean flags cleanly in `resolveOptions()` (`src/themes/index.ts`) and `SwitchCard` bindings (`InvoiceEditor.tsx`, `ThemeOptionsPanel.tsx`), and guarded `QRCodeView` sizes.
+  2. Fixed `.remote-table` responsive column sizing, added `marginLeft: 'auto'` on signatory, added `ensureOnlySuffix()` + `formatAddressLine()` in `themeHelpers.ts`, synced `contractor-tax-schedule` HSN visibility with `showHsnSacColumn`, added `.taxSummaryTable` styles to `bold`/`corporate`, and added `white-space: nowrap` on `.numCol`/`.centerCol` across all 7 A4/A5 built-in themes.
+  3. Fixed `InvoiceEditor.tsx` (`lg:flex-none`, `min-w-0` on preview pane) and `ThemePicker.tsx` portal `Switch ▾` dropdown auto-closing cleanly.
+
+### Lesson 7.4: Cross-Platform OTA Process Lock, Read-Only Bundle Fallback & Duplicate APK Installer Fixes
+- **Defect:**
+  1. **Windows:** In-app silent `/S` and interactive NSIS updates still hit *"Invoice Gen cannot be closed"* / *"already running in background"* errors when Electron's embedded HTTP server held keep-alive sockets open or NSIS's built-in `CHECK_APP_RUNNING` ran before `customInit`.
+  2. **macOS:** In-place `.asar` replacement failed silently on read-only `/Applications` bundles or quarantine-tagged downloads, and architecture selection was not explicitly routed between `arm64` and `x64` installers.
+  3. **Android:** Tapping update could fire duplicate `installApk` launches or write corrupt partial APKs without concurrency/integrity checks.
+- **Root Cause:**
+  1. Electron `app.quit()` waited on active HTTP keep-alive sockets (`server.closeAllConnections()` missing) and retained the single-instance lock during handoff, while NSIS's default `CHECK_APP_RUNNING` aborted before `customInit` could terminate child processes.
+  2. macOS `.asar` patching lacked writeability preflight and `xattr` quarantine cleanup, and lacked an automated `.dmg` mount + `ditto` fallback when `/Applications` requires elevation or bundle replacement.
+  3. `MainActivity.java` lacked a download concurrency lock, atomic `.part` staging, ZIP/APK magic-header verification, and a guard against duplicate `installApk` calls across download completion and `onResume()`.
+- **Permanent Solution:**
+  1. **Windows:** Overrode NSIS `customCheckAppRunning` in `build/installer.nsh` to cleanly kill process trees (`taskkill /f /t`) and wait via `tasklist` loops; in `electron/main.cjs`, called `server.closeAllConnections()` and `app.releaseSingleInstanceLock()` prior to launching the detached updater script.
+  2. **macOS:** Added `process.arch` detection (`arm64`/`x64`), `.asar` write-access preflight + quarantine removal, safe `pkill -x` shutdown, and automatic `.dmg` mount/`ditto` installation & relaunch fallback, paired with synced `.pkg`/`.dmg`/`.zip`/`.asar` CI artifacts in `.github/workflows/build-mac.yml`.
+  3. **Android:** Bumped to `versionCode 8` / `versionName "1.5.2"`, enforced single-launch `installApk` gating, added a download concurrency lock, staged downloads to `.part`, and verified ZIP/APK integrity prior to `PackageInstaller` launch.

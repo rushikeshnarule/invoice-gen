@@ -152,7 +152,7 @@ describe("Update Service Suite", () => {
             __onAndroidUpdateDownloaded?: (f: string) => void;
           };
           win.__onAndroidUpdateProgress?.(50, 500, 1000, 250);
-          win.__onAndroidUpdateDownloaded?.("/data/user/0/com.invoicegen.app/cache/update.apk");
+          win.__onAndroidUpdateDownloaded?.("/data/user/0/com.octatech.invoicegen/cache/update.apk");
         }, 10);
       });
 
@@ -181,11 +181,11 @@ describe("Update Service Suite", () => {
 
       expect(downloadMock).toHaveBeenCalledWith("https://example.com/apk", "Invoice-Gen-1.5.0.apk");
       expect(res.success).toBe(true);
-      expect(res.filePath).toBe("/data/user/0/com.invoicegen.app/cache/update.apk");
+      expect(res.filePath).toBe("/data/user/0/com.octatech.invoicegen/cache/update.apk");
       expect(progressEvents).toContain(50);
 
-      const installRes = await installUpdate("/data/user/0/com.invoicegen.app/cache/update.apk");
-      expect(installMock).toHaveBeenCalledWith("/data/user/0/com.invoicegen.app/cache/update.apk");
+      const installRes = await installUpdate("/data/user/0/com.octatech.invoicegen/cache/update.apk");
+      expect(installMock).toHaveBeenCalledWith("/data/user/0/com.octatech.invoicegen/cache/update.apk");
       expect(installRes.success).toBe(true);
     });
   });
@@ -193,6 +193,10 @@ describe("Update Service Suite", () => {
   describe("ASAR fallback and runInAppUpdate", () => {
     afterEach(() => {
       delete (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop;
+      delete (window as unknown as { invoiceAndroid?: unknown }).invoiceAndroid;
+      delete (window as unknown as { __onAndroidUpdateProgress?: unknown }).__onAndroidUpdateProgress;
+      delete (window as unknown as { __onAndroidUpdateDownloaded?: unknown }).__onAndroidUpdateDownloaded;
+      delete (window as unknown as { __onAndroidUpdateError?: unknown }).__onAndroidUpdateError;
     });
 
     it("selects non-.asar setup installer as fallback when .asar fails", () => {
@@ -201,13 +205,51 @@ describe("Update Service Suite", () => {
         platform: "win32",
       };
       const assets: ReleaseAsset[] = [
-        { name: "Invoice-Gen-Update-1.5.1.2.asar", size: 30000000, downloadUrl: "https://example.com/u.asar", contentType: "application/octet-stream" },
-        { name: "Invoice-Gen-Setup-1.5.1.2.exe", size: 178000000, downloadUrl: "https://example.com/setup.exe", contentType: "application/octet-stream" },
-        { name: "Invoice.Gen.1.5.1.2.exe", size: 146000000, downloadUrl: "https://example.com/portable.exe", contentType: "application/octet-stream" },
+        { name: "Invoice-Gen-Update-1.5.2.asar", size: 30000000, downloadUrl: "https://example.com/u.asar", contentType: "application/octet-stream" },
+        { name: "Invoice-Gen-Setup-1.5.2.exe", size: 178000000, downloadUrl: "https://example.com/setup.exe", contentType: "application/octet-stream" },
+        { name: "Invoice.Gen.1.5.2.exe", size: 146000000, downloadUrl: "https://example.com/portable.exe", contentType: "application/octet-stream" },
       ];
 
-      const fallback = getFallbackInstallerAsset(assets, "Invoice-Gen-Update-1.5.1.2.asar");
-      expect(fallback?.name).toBe("Invoice-Gen-Setup-1.5.1.2.exe");
+      const fallback = getFallbackInstallerAsset(assets, "Invoice-Gen-Update-1.5.2.asar");
+      expect(fallback?.name).toBe("Invoice-Gen-Setup-1.5.2.exe");
+    });
+
+    it("selects macOS x64 vs arm64 fallback installer using invoiceDesktop.arch", async () => {
+      const { detectPlatform } = await import("../services/updateService");
+      const macAssets: ReleaseAsset[] = [
+        { name: "Invoice-Gen-Update-1.5.2.asar", size: 30000000, downloadUrl: "https://example.com/u.asar", contentType: "application/octet-stream" },
+        { name: "Invoice-Gen-Setup-1.5.2-arm64.pkg", size: 120000000, downloadUrl: "https://example.com/arm64.pkg", contentType: "application/octet-stream" },
+        { name: "Invoice-Gen-Setup-1.5.2-x64.dmg", size: 125000000, downloadUrl: "https://example.com/x64.dmg", contentType: "application/octet-stream" },
+        { name: "Invoice-Gen-1.5.2.zip", size: 110000000, downloadUrl: "https://example.com/mac.zip", contentType: "application/zip" },
+      ];
+
+      (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop = {
+        isDesktop: true,
+        platform: "darwin",
+        arch: "x64",
+      };
+      expect(detectPlatform()).toEqual({ platform: "macos", arch: "x64" });
+      expect(getFallbackInstallerAsset(macAssets, "Invoice-Gen-Update-1.5.2.asar")?.name).toBe(
+        "Invoice-Gen-Setup-1.5.2-x64.dmg"
+      );
+
+      (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop = {
+        isDesktop: true,
+        platform: "darwin",
+        arch: "arm64",
+      };
+      expect(detectPlatform()).toEqual({ platform: "macos", arch: "arm64" });
+      expect(getFallbackInstallerAsset(macAssets, "Invoice-Gen-Update-1.5.2.asar")?.name).toBe(
+        "Invoice-Gen-Setup-1.5.2-arm64.pkg"
+      );
+
+      const zipOnlyAssets: ReleaseAsset[] = [
+        { name: "Invoice-Gen-Update-1.5.2.asar", size: 30000000, downloadUrl: "https://example.com/u.asar", contentType: "application/octet-stream" },
+        { name: "Invoice-Gen-1.5.2.zip", size: 110000000, downloadUrl: "https://example.com/mac.zip", contentType: "application/zip" },
+      ];
+      expect(getFallbackInstallerAsset(zipOnlyAssets, "Invoice-Gen-Update-1.5.2.asar")?.name).toBe(
+        "Invoice-Gen-1.5.2.zip"
+      );
     });
 
     it("automatically falls back to Setup .exe when .asar download throws Invalid package", async () => {
@@ -227,15 +269,15 @@ describe("Update Service Suite", () => {
       };
 
       const asarAsset: ReleaseAsset = {
-        name: "Invoice-Gen-Update-1.5.1.2.asar",
+        name: "Invoice-Gen-Update-1.5.2.asar",
         size: 30000000,
-        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.1.2/Invoice-Gen-Update-1.5.1.2.asar",
+        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.2/Invoice-Gen-Update-1.5.2.asar",
         contentType: "application/octet-stream",
       };
       const exeAsset: ReleaseAsset = {
-        name: "Invoice-Gen-Setup-1.5.1.2.exe",
+        name: "Invoice-Gen-Setup-1.5.2.exe",
         size: 178000000,
-        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.1.2/Invoice-Gen-Setup-1.5.1.2.exe",
+        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.2/Invoice-Gen-Setup-1.5.2.exe",
         contentType: "application/octet-stream",
       };
 
@@ -248,9 +290,9 @@ describe("Update Service Suite", () => {
       });
 
       expect(res.success).toBe(true);
-      expect(res.usedAsset.name).toBe("Invoice-Gen-Setup-1.5.1.2.exe");
+      expect(res.usedAsset.name).toBe("Invoice-Gen-Setup-1.5.2.exe");
       expect(downloadUpdateMock).toHaveBeenCalledTimes(2);
-      expect(installUpdateMock).toHaveBeenCalledWith({ filePath: "C:\\Temp\\Invoice-Gen-Setup-1.5.1.2.exe" });
+      expect(installUpdateMock).toHaveBeenCalledWith({ filePath: "C:\\Temp\\Invoice-Gen-Setup-1.5.2.exe" });
       expect(states).toContain("installing");
     });
 
@@ -258,14 +300,14 @@ describe("Update Service Suite", () => {
       (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop = {
         isDesktop: true,
         platform: "win32",
-        downloadUpdate: vi.fn(async () => ({ success: true, filePath: "C:\\Temp\\Invoice-Gen-Setup-1.5.1.2.exe" })),
+        downloadUpdate: vi.fn(async () => ({ success: true, filePath: "C:\\Temp\\Invoice-Gen-Setup-1.5.2.exe" })),
         installUpdate: vi.fn(async () => ({ success: false, error: "Installer blocked by antivirus" })),
       };
 
       const exeAsset: ReleaseAsset = {
-        name: "Invoice-Gen-Setup-1.5.1.2.exe",
+        name: "Invoice-Gen-Setup-1.5.2.exe",
         size: 178000000,
-        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.1.2/Invoice-Gen-Setup-1.5.1.2.exe",
+        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.2/Invoice-Gen-Setup-1.5.2.exe",
         contentType: "application/octet-stream",
       };
 
@@ -277,6 +319,53 @@ describe("Update Service Suite", () => {
 
       expect(res.success).toBe(false);
       expect(res.error).toBe("Installer blocked by antivirus");
+    });
+
+    it("runInAppUpdate on Android calls downloadAndInstallUpdate and does not double-invoke installDownloadedApk", async () => {
+      const downloadMock = vi.fn((_url: string, _file: string) => {
+        setTimeout(() => {
+          const win = window as unknown as {
+            __onAndroidUpdateProgress?: (p: number, r: number, t: number, s: number) => void;
+            __onAndroidUpdateDownloaded?: (f: string) => void;
+          };
+          win.__onAndroidUpdateProgress?.(100, 102400, 102400, 50000);
+          win.__onAndroidUpdateDownloaded?.("/data/user/0/com.octatech.invoicegen/cache/Invoice-Gen-1.5.2.apk");
+        }, 10);
+      });
+      const installMock = vi.fn((_path?: string) => {});
+
+      (window as unknown as {
+        invoiceAndroid?: {
+          isAndroidApp: () => boolean;
+          downloadAndInstallUpdate: (url: string, file: string) => void;
+          installDownloadedApk: (path?: string) => void;
+        };
+      }).invoiceAndroid = {
+        isAndroidApp: () => true,
+        downloadAndInstallUpdate: downloadMock,
+        installDownloadedApk: installMock,
+      };
+
+      const apkAsset: ReleaseAsset = {
+        name: "Invoice-Gen-1.5.2.apk",
+        size: 102400,
+        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.2/Invoice-Gen-1.5.2.apk",
+        contentType: "application/vnd.android.package-archive",
+      };
+
+      const states: string[] = [];
+      const res = await runInAppUpdate({
+        asset: apkAsset,
+        assets: [apkAsset],
+        installDelayMs: 0,
+        onStateChange: (s) => states.push(s),
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.filePath).toBe("/data/user/0/com.octatech.invoicegen/cache/Invoice-Gen-1.5.2.apk");
+      expect(downloadMock).toHaveBeenCalledTimes(1);
+      expect(installMock).not.toHaveBeenCalled();
+      expect(states).toContain("downloaded");
     });
   });
 });

@@ -10,6 +10,7 @@ import {
   getTaxColumnHeader,
   getCurrencySymbol,
   getNumberFormat,
+  formatAddressLine,
 } from '../themeHelpers';
 import { formatCurrency, formatNumber, formatDate, QRCodeView } from '../../utils';
 import styles from './styles.module.css';
@@ -89,10 +90,12 @@ export const CorporateTheme: React.FC<ThemeComponentProps> = ({ data, options })
           <div className={styles.partyLabel}>From</div>
           <div className={styles.partyName}>{data.business?.name || ''}</div>
           <div className={styles.partyDetails}>
-            <div>{data.business?.address}</div>
-            <div>{data.business?.city}, {data.business?.state} - {data.business?.pincode}</div>
-            <div>Phone: {data.business?.phone}</div>
-            <div>Email: {data.business?.email}</div>
+            {data.business?.address && <div>{data.business.address}</div>}
+            {formatAddressLine([data.business?.city, data.business?.state], data.business?.pincode) && (
+              <div>{formatAddressLine([data.business?.city, data.business?.state], data.business?.pincode)}</div>
+            )}
+            {data.business?.phone && <div>Phone: {data.business.phone}</div>}
+            {data.business?.email && <div>Email: {data.business.email}</div>}
             {isUS ? (
               <>
                 {data.business?.ein && <div>EIN: <strong>{data.business?.ein}</strong></div>}
@@ -111,8 +114,10 @@ export const CorporateTheme: React.FC<ThemeComponentProps> = ({ data, options })
           <div className={styles.partyLabel}>Bill To</div>
           <div className={styles.partyName}>{data.client?.name || ''}</div>
           <div className={styles.partyDetails}>
-            <div>{data.client?.address}</div>
-            <div>{data.client?.city}, {data.client?.state} - {data.client?.pincode}</div>
+            {data.client?.address && <div>{data.client.address}</div>}
+            {formatAddressLine([data.client?.city, data.client?.state], data.client?.pincode) && (
+              <div>{formatAddressLine([data.client?.city, data.client?.state], data.client?.pincode)}</div>
+            )}
             {data.client?.phone && <div>Phone: {data.client?.phone}</div>}
             {data.client?.email && <div>Email: {data.client?.email}</div>}
             {isUS ? (

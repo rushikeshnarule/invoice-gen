@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms of Service — Invoice Gen by OctaTech</title>
+  <meta name="description" content="Official Terms of Service for Invoice Gen (com.octatech.invoicegen) by OctaTech." />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-accent-soft: #eff6ff;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-dark: #1d4ed8;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      padding: 24px 16px 64px;
+    }
+
+    .container {
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    .header-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .app-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      flex-shrink: 0;
+    }
+
+    .brand-meta {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-size: 0.88rem;
+    }
+
+    h1 {
+      font-size: clamp(1.65rem, 3vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin-top: 6px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .meta-item {
+      background: var(--bg-subtle);
+      padding: 10px 14px;
+      border-radius: 10px;
+    }
+
+    .meta-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .meta-value {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .content-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.05);
+    }
+
+    section + section {
+      margin-top: 28px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--bg-subtle);
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    p {
+      color: var(--text-secondary);
+      font-size: 0.96rem;
+      margin-bottom: 10px;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul {
+      margin: 10px 0 12px 20px;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    li strong {
+      color: var(--text-primary);
+    }
+
+    code {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.85em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    a:hover {
+      text-decoration: underline;
+      color: var(--accent-dark);
+    }
+
+    .contact-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-top: 14px;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 28px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 600px) {
+      .header-card, .content-card {
+        padding: 22px 18px;
+        border-radius: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header-card">
+      <div class="brand-row">
+        <img src="/icon.png" alt="Invoice Gen App Icon" class="app-icon" />
+        <div class="brand-meta">
+          <h1>Terms of Service — Invoice Gen</h1>
+          <p class="subtitle">Commercial Invoice &amp; Billing Workstation by OctaTech</p>
+          <div class="nav-links">
+            <a href="/">← Privacy Policy</a>
+            <span style="color: var(--text-muted);">•</span>
+            <span style="color: var(--text-primary); font-weight: 600;">Terms of Service</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Application</span>
+          <span class="meta-value">Invoice Gen</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Package ID</span>
+          <span class="meta-value"><code>com.octatech.invoicegen</code></span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Publisher</span>
+          <span class="meta-value">OctaTech (Rushikesh Narule)</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Effective Date</span>
+          <span class="meta-value">November 30, 2026</span>
+        </div>
+      </div>
+    </header>
+
+    <article class="content-card">
+      <section>
+        <h2><span class="num">1</span> Acceptance of Terms</h2>
+        <p>
+          By downloading, installing, or using <strong>Invoice Gen</strong> (package ID <code>com.octatech.invoicegen</code>), provided by <strong>OctaTech</strong> ("we", "our", or "us"), you agree to be bound by these Terms of Service and our <a href="/">Privacy Policy</a>. If you do not agree, do not use the application.
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="num">2</span> License &amp; Permitted Use</h2>
+        <p>
+          We grant you a limited, non-exclusive, non-transferable, revocable license to use Invoice Gen for personal or commercial business invoicing, client management, and document export on compatible devices in accordance with applicable laws and Google Play Terms of Service.
+        </p>
+        <ul>
+          <li>You retain full ownership of all invoices, business profiles, logos, client records, and exported PDF/Excel documents you create in the app.</li>
+          <li>You agree not to redistribute modified binaries under our trademark or misuse any optional cloud template or licensing endpoints.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2><span class="num">3</span> Offline Data &amp; Backup Responsibility</h2>
+        <p>
+          Invoice Gen stores your invoices, customer records, product catalogs, and settings locally on your device. Because we do not operate a cloud backup server holding your business data, <strong>you are solely responsible for maintaining backups</strong> (using the built-in JSON Backup export feature) before uninstalling the app, clearing device storage, or switching devices.
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="num">4</span> Tax, Accounting &amp; Statutory Compliance</h2>
+        <p>
+          Invoice Gen provides productivity calculators and formatting templates for regional tax systems (such as India GST and US Sales Tax). Tax regulations, HSN/SAC classifications, rates, and statutory invoice requirements vary by jurisdiction and change over time.
+        </p>
+        <p>
+          You are solely responsible for reviewing and verifying all tax rates, invoice totals, tax identifiers, and statutory compliance of generated invoices prior to issuing them to clients or filing tax returns. Invoice Gen does not provide legal, tax, or certified accounting advice.
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="num">5</span> Optional Paid Features, Subscriptions &amp; Ads</h2>
+        <p>
+          Core offline invoicing features are currently provided free of charge. Future versions may introduce optional paid features, subscriptions, one-time in-app purchases processed through Google Play Billing, or non-intrusive advertisements. Any paid plans, renewal terms, and cancellation options will be clearly presented prior to purchase inside Google Play.
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="num">6</span> Disclaimer of Warranties &amp; Limitation of Liability</h2>
+        <p>
+          Invoice Gen is provided on an <strong>"AS IS"</strong> and <strong>"AS AVAILABLE"</strong> basis without warranties of any kind, express or implied, including fitness for a particular purpose or uninterrupted error-free operation. To the maximum extent permitted by applicable law, OctaTech shall not be liable for any indirect, incidental, consequential, or business-loss damages, including data loss resulting from device failure or unbacked local storage deletion.
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="num">7</span> Changes to Terms</h2>
+        <p>
+          We may update these Terms of Service from time to time as new features or legal requirements are introduced. Continued use of the application after updated terms are posted on this page constitutes acceptance of those updates.
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="num">8</span> Contact Information</h2>
+        <div class="contact-box">
+          <p><strong>Publisher:</strong> OctaTech (Rushikesh Narule)</p>
+          <p><strong>Support Email:</strong> <a href="mailto:rushikeshnarule3320@gmail.com">rushikeshnarule3320@gmail.com</a></p>
+          <p><strong>Privacy Policy:</strong> <a href="https://invoice-gen-privacy.netlify.app/">https://invoice-gen-privacy.netlify.app/</a></p>
+        </div>
+      </section>
+    </article>
+
+    <footer class="footer">
+      © 2026 OctaTech · Invoice Gen · <a href="/">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
+    </footer>
+  </main>
+</body>
+</html>

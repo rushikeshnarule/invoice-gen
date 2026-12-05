@@ -99,6 +99,22 @@ export function getTheme(id: string): ThemeDefinition {
 }
 
 /**
+ * Filter out null/undefined keys so partial overrides never erase boolean defaults.
+ */
+function pickDefinedOptions(
+  source?: Partial<ThemeOptions> | null
+): Partial<ThemeOptions> {
+  if (!source || typeof source !== 'object') return {};
+  const result: Partial<ThemeOptions> = {};
+  for (const [key, val] of Object.entries(source)) {
+    if (val !== undefined && val !== null) {
+      (result as Record<string, unknown>)[key] = val;
+    }
+  }
+  return result;
+}
+
+/**
  * Merge default options + theme-specific defaults + user overrides.
  */
 export function resolveOptions(
@@ -106,10 +122,27 @@ export function resolveOptions(
   userOptions: Partial<ThemeOptions> = {}
 ): ThemeOptions {
   const theme = getTheme(themeId);
-  return {
+  const merged = {
     ...DEFAULT_THEME_OPTIONS,
-    ...theme.defaultOptions,
-    ...userOptions,
+    ...pickDefinedOptions(theme.defaultOptions),
+    ...pickDefinedOptions(userOptions),
+  };
+  return {
+    ...merged,
+    showLogo: Boolean(merged.showLogo),
+    showSignature: Boolean(merged.showSignature),
+    showStamp: merged.showStamp === undefined ? true : Boolean(merged.showStamp),
+    showBankDetails: Boolean(merged.showBankDetails),
+    showUpiQr: Boolean(merged.showUpiQr),
+    showHsnSacColumn: Boolean(merged.showHsnSacColumn),
+    showDiscountColumn: Boolean(merged.showDiscountColumn),
+    showTaxSummaryTable: Boolean(merged.showTaxSummaryTable),
+    showAmountInWords: Boolean(merged.showAmountInWords),
+    showNotes: Boolean(merged.showNotes),
+    showTerms: Boolean(merged.showTerms),
+    showThankYouFooter: Boolean(merged.showThankYouFooter),
+    watermarkCustomText: typeof merged.watermarkCustomText === 'string' ? merged.watermarkCustomText : '',
+    footerText: typeof merged.footerText === 'string' ? merged.footerText : '',
   };
 }
 

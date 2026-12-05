@@ -26,7 +26,7 @@ import {
 import { SettingsUpdatesTab } from "./settings-updates-tab";
 import { cx } from "@/utils/cx";
 import { useInvoices } from "@/context/InvoiceContext";
-import { useLicense } from "@/context/LicenseContext";
+import { useLicense, isStandaloneUnlocked } from "@/context/LicenseContext";
 import { toast } from "@/components/base/toast/toast";
 import { exportAndSaveFile } from "@/services/fileExportService";
 import { Button } from "@/components/base/buttons/button";
@@ -150,6 +150,8 @@ export function SettingsModal({
     reopenSetup,
   } = useInvoices();
 
+  const isUnlockedEdition = isStandaloneUnlocked();
+  const visibleTabs = TABS.filter((t) => !(isUnlockedEdition && t.id === "license"));
   const [activeTab, setActiveTab] = useState<BusinessSettingsTab>(defaultTab);
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -487,7 +489,7 @@ export function SettingsModal({
 
               {/* Navigation Items */}
               <div className="space-y-1">
-                {TABS.map((tab) => {
+                {visibleTabs.map((tab) => {
                   const isSelected = activeTab === tab.id;
                   const Icon = tab.icon;
                   const label =
@@ -532,7 +534,7 @@ export function SettingsModal({
 
           {/* Mobile Horizontal Tab Row */}
           <div className="md:hidden shrink-0 border-b border-slate-200 bg-slate-50/90 px-3 py-2 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] scroll-smooth">
-            {TABS.map((tab) => {
+            {visibleTabs.map((tab) => {
               const isSelected = activeTab === tab.id;
               const Icon = tab.icon;
               const label =

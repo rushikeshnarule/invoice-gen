@@ -1336,14 +1336,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
           <div
             class="_companySub_5ca51f"
           >
-            301, Pinnacle Business Park, Andheri East
-            , 
-            Mumbai
-             - 
-            400069
-             | Tel: 
-            +91 98765 43210
-             | GSTIN: 27AABCT1234F1ZP
+            301, Pinnacle Business Park, Andheri East, Mumbai - 400069 | Tel: +91 98765 43210 | GSTIN: 27AABCT1234F1ZP
           </div>
         </div>
       </div>
@@ -1438,11 +1431,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
         <div
           style="font-size: 7.5pt; color: rgb(75, 85, 99);"
         >
-          45, Industrial Area, Phase II
-          , 
-          Pune
-           - 
-          411018
+          45, Industrial Area, Phase II, Pune - 411018
            | GSTIN: 27AADCS5678G1Z9
         </div>
       </div>
@@ -1950,11 +1939,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
             301, Pinnacle Business Park, Andheri East
           </div>
           <div>
-            Mumbai
-            , 
-            Maharashtra
-             - 
-            400069
+            Mumbai, Maharashtra - 400069
           </div>
           <div>
             Phone: 
@@ -1998,11 +1983,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
             45, Industrial Area, Phase II
           </div>
           <div>
-            Pune
-            , 
-            Maharashtra
-             - 
-            411018
+            Pune, Maharashtra - 411018
           </div>
           <div>
             Phone: 
@@ -2564,13 +2545,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
         <div
           class="_brandAddress_46e9ea"
         >
-          301, Pinnacle Business Park, Andheri East
-          , 
-          Mumbai
-          , 
-          Maharashtra
-           
-          400069
+          301, Pinnacle Business Park, Andheri East, Mumbai, Maharashtra 400069
            | GSTIN: 27AABCT1234F1ZP
         </div>
       </div>
@@ -2616,11 +2591,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
             45, Industrial Area, Phase II
           </div>
           <div>
-            Pune
-            , 
-            Maharashtra
-             
-            411018
+            Pune, Maharashtra 411018
           </div>
           <div>
             Phone: 
@@ -3186,19 +3157,13 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
           class="_businessMeta_2947d5"
         >
           <div>
-            301, Pinnacle Business Park, Andheri East
-            , 
-            Mumbai
+            301, Pinnacle Business Park, Andheri East, Mumbai
           </div>
           <div>
-            Maharashtra
-             - 
-            400069
+            Maharashtra - 400069
           </div>
           <div>
-            billing@techcraft.in
-             | 
-            +91 98765 43210
+            billing@techcraft.in | +91 98765 43210
           </div>
           <div>
             GSTIN: 
@@ -3263,11 +3228,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
             45, Industrial Area, Phase II
           </div>
           <div>
-            Pune
-            , 
-            Maharashtra
-             - 
-            411018
+            Pune, Maharashtra - 411018
           </div>
           <div>
             +91 98210 12345
@@ -3860,11 +3821,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
               301, Pinnacle Business Park, Andheri East
             </div>
             <div>
-              Mumbai
-              , 
-              Maharashtra
-               - 
-              400069
+              Mumbai, Maharashtra - 400069
             </div>
             <div>
               Email: 
@@ -3904,11 +3861,7 @@ exports[`Invoice Themes Suite > All 8 Themes Base Rendering & Snapshots > render
               45, Industrial Area, Phase II
             </div>
             <div>
-              Pune
-              , 
-              Maharashtra
-               - 
-              411018
+              Pune, Maharashtra - 411018
             </div>
             <div>
               Phone: 

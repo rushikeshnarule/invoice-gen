@@ -7,8 +7,8 @@ This document stores persistent project knowledge, current architecture, environ
 ## 1. Project Identification & Versioning
 
 - **Application Name:** Invoice Gen
-- **Current Version:** `1.5.1.2`
-- **Application ID:** `com.invoicegen.desktop` (Electron) / `com.invoicegen.app` (Android Capacitor)
+- **Current Version:** `1.5.2`
+- **Application ID:** `com.invoicegen.desktop` (Electron) / `com.octatech.invoicegen` (Android Capacitor)
 - **License Model:** Commercial Standalone / Fully Offline Workstation
 - **Default Invoice Numbering:** Starts at `INV-001` (e.g., `INV-001`, `INV-002`, `INV-003`).
 
@@ -70,6 +70,11 @@ This document stores persistent project knowledge, current architecture, environ
 5. **Commercial Advertising Dossier:**
    - Master advertising, copywriting, and video commercial script documentation is cataloged for marketing campaigns.
 
+6. **Google Play Store Privacy Policy (Netlify):**
+   - **Live HTTPS URL:** `https://invoice-gen-privacy.netlify.app` (alias routes: `/privacy-policy`, `/privacy-policy.html`, `/privacy`).
+   - **Netlify Site ID:** `9a664cec-4192-41be-9612-096dda63796a` (`invoice-gen-privacy`, deployed from `netlify-privacy-site/`).
+   - **Publisher & Package ID:** `OctaTech` (`com.octatech.invoicegen`), contact email `rushikeshnarule3320@gmail.com`.
+
 ---
 
 ## 5. Directory Structure Reference
@@ -84,6 +89,7 @@ Invoice Gen/
 ├── android/                         # Capacitor native Android Gradle project
 │   └── app/build/outputs/apk/debug/ # Generated debug APKs
 ├── electron/                        # Electron main process & IPC handlers
+├── netlify-privacy-site/            # Standalone Play Store Privacy Policy site (Netlify)
 ├── src/
 │   ├── components/                  # BoardUI primitives & business modals
 │   │   ├── InvoiceEditor/           # Invoice editor with line items, tax & themes

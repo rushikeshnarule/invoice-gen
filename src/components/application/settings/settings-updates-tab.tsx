@@ -105,6 +105,8 @@ export const SettingsUpdatesTab: React.FC = () => {
     }
   };
 
+  const isBusy = downloadState === "downloading" || downloadState === "installing";
+
   const handleToggleAutoCheck = (e: React.ChangeEvent<HTMLInputElement>) => {
     const enabled = e.target.checked;
     setAutoCheck(enabled);
@@ -112,6 +114,7 @@ export const SettingsUpdatesTab: React.FC = () => {
   };
 
   const handleCheckNow = async () => {
+    if (checking || isBusy) return;
     setChecking(true);
     setDownloadState("idle");
     try {
@@ -132,6 +135,7 @@ export const SettingsUpdatesTab: React.FC = () => {
   };
 
   const handleStartInAppUpdate = async (asset: ReleaseAsset) => {
+    if (isBusy) return;
     setDownloadError("");
     const result = await runInAppUpdate({
       asset,
@@ -188,7 +192,7 @@ export const SettingsUpdatesTab: React.FC = () => {
 
         <button
           onClick={handleCheckNow}
-          disabled={checking}
+          disabled={checking || isBusy}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer active:scale-95 shrink-0"
         >
           <RiRefreshLine className={`size-4 ${checking ? "animate-spin" : ""}`} />
@@ -237,7 +241,8 @@ export const SettingsUpdatesTab: React.FC = () => {
                 </span>
                 <button
                   onClick={() => handleStartInAppUpdate(effectiveAsset)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
+                  disabled={isBusy}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
                 >
                   <RiDownload2Line className="size-3.5" />
                   <span>Re-sync In-App ({formatFileSize(effectiveAsset.size)})</span>
@@ -295,6 +300,7 @@ export const SettingsUpdatesTab: React.FC = () => {
           {downloadState === "downloaded" && downloadedFilePath && (
             <button
               onClick={async () => {
+                if (isBusy) return;
                 setDownloadState("installing");
                 const res = await installUpdate(downloadedFilePath);
                 if (!res.success) {
@@ -302,7 +308,8 @@ export const SettingsUpdatesTab: React.FC = () => {
                   setDownloadError(res.error || "Failed to launch update installer");
                 }
               }}
-              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shrink-0 shadow-sm cursor-pointer"
+              disabled={isBusy}
+              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shrink-0 shadow-sm cursor-pointer"
             >
               Install Now
             </button>
@@ -352,7 +359,8 @@ export const SettingsUpdatesTab: React.FC = () => {
             {effectiveAsset && downloadState === "idle" && (
               <button
                 onClick={() => handleStartInAppUpdate(effectiveAsset)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md transition-all shrink-0 cursor-pointer active:scale-95"
+                disabled={isBusy}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md transition-all shrink-0 cursor-pointer active:scale-95"
               >
                 <RiDownload2Line className="size-4" />
                 <span>Update Now ({formatFileSize(effectiveAsset.size)})</span>

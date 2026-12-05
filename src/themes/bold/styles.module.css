@@ -147,11 +147,14 @@
 .table th.numCol,
 .table td.numCol {
   text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .table th.centerCol,
 .table td.centerCol {
   text-align: center;
+  white-space: nowrap;
 }
 
 .table tr {
@@ -224,7 +227,8 @@
   break-inside: avoid;
 }
 
-.taxTable th {
+.taxTable th,
+.taxSummaryTable th {
   background-color: #f1f5f9;
   border: 1px solid #cbd5e1;
   padding: 6px;
@@ -233,18 +237,21 @@
   color: #0f172a;
 }
 
-.taxTable th:first-child {
+.taxTable th:first-child,
+.taxSummaryTable th:first-child {
   text-align: left;
 }
 
-.taxTable td {
+.taxTable td,
+.taxSummaryTable td {
   border: 1px solid #e2e8f0;
   padding: 5px 6px;
   text-align: right;
   font-weight: 600;
 }
 
-.taxTable td:first-child {
+.taxTable td:first-child,
+.taxSummaryTable td:first-child {
   text-align: left;
 }
 

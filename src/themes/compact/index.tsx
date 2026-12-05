@@ -10,6 +10,7 @@ import {
   getTaxColumnHeader,
   getCurrencySymbol,
   getNumberFormat,
+  formatAddressLine,
 } from '../themeHelpers';
 import { formatCurrency, formatNumber, formatDate, QRCodeView } from '../../utils';
 import styles from './styles.module.css';
@@ -50,15 +51,12 @@ export const CompactTheme: React.FC<ThemeComponentProps> = ({ data, options }) =
           <div>
             <div className={styles.companyTitle}>{data.business?.name || ''}</div>
             <div className={styles.companySub}>
-              {data.business?.address}, {data.business?.city} - {data.business?.pincode} | Tel: {data.business?.phone}
-              {isUS ? (
-                <>
-                  {data.business?.ein && ` | EIN: ${data.business.ein}`}
-                  {data.business?.stateTaxId && ` | State Tax ID: ${data.business.stateTaxId}`}
-                </>
-              ) : (
-                data.business?.gstin && ` | GSTIN: ${data.business.gstin}`
-              )}
+              {[
+                formatAddressLine([data.business?.address, data.business?.city], data.business?.pincode),
+                data.business?.phone && `Tel: ${data.business.phone}`,
+                isUS ? data.business?.ein && `EIN: ${data.business.ein}` : data.business?.gstin && `GSTIN: ${data.business.gstin}`,
+                isUS && data.business?.stateTaxId ? `State Tax ID: ${data.business.stateTaxId}` : '',
+              ].filter(Boolean).join(' | ')}
             </div>
           </div>
         </div>
@@ -107,7 +105,7 @@ export const CompactTheme: React.FC<ThemeComponentProps> = ({ data, options }) =
             Bill To: {data.client?.name || ''}
           </div>
           <div style={{ fontSize: '7.5pt', color: '#4b5563' }}>
-            {data.client?.address}, {data.client?.city} - {data.client?.pincode}
+            {formatAddressLine([data.client?.address, data.client?.city], data.client?.pincode)}
             {isUS ? (
               <>
                 {data.client?.ein && ` | EIN: ${data.client.ein}`}

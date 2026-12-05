@@ -123,11 +123,14 @@
 .itemsTable th.numCol,
 .itemsTable td.numCol {
   text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .itemsTable th.centerCol,
 .itemsTable td.centerCol {
   text-align: center;
+  white-space: nowrap;
 }
 
 .itemsTable tr {

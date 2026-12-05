@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Invoice Gen by OctaTech</title>
+  <meta name="description" content="Official Privacy Policy for Invoice Gen (com.octatech.invoicegen) by OctaTech — 100% offline-first commercial invoice and billing application." />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-accent-soft: #eff6ff;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-dark: #1d4ed8;
+      --emerald-bg: #ecfdf5;
+      --emerald-text: #065f46;
+      --emerald-border: #a7f3d0;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      padding: 24px 16px 64px;
+    }
+
+    .container {
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    .header-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .app-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      flex-shrink: 0;
+    }
+
+    .brand-meta {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+      border: 1px solid var(--emerald-border);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-size: clamp(1.65rem, 3vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin-top: 6px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .meta-item {
+      background: var(--bg-subtle);
+      padding: 10px 14px;
+      border-radius: 10px;
+    }
+
+    .meta-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .meta-value {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .summary-banner {
+      background: var(--bg-accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-top: 20px;
+      font-size: 0.94rem;
+      color: #1e3a8a;
+    }
+
+    .summary-banner strong {
+      color: #1e40af;
+    }
+
+    .content-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.05);
+    }
+
+    section + section {
+      margin-top: 32px;
+      padding-top: 28px;
+      border-top: 1px solid var(--border);
+    }
+
+    h2 {
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+      letter-spacing: -0.015em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--bg-subtle);
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    p {
+      color: var(--text-secondary);
+      font-size: 0.96rem;
+      margin-bottom: 12px;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul {
+      margin: 10px 0 12px 20px;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    li strong {
+      color: var(--text-primary);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      text-align: left;
+    }
+
+    th {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      font-weight: 600;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    code {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.85em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    a:hover {
+      text-decoration: underline;
+      color: var(--accent-dark);
+    }
+
+    .contact-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-top: 14px;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 28px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 600px) {
+      .header-card, .content-card {
+        padding: 22px 18px;
+        border-radius: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header-card">
+      <div class="brand-row">
+        <img src="/icon.png" alt="Invoice Gen App Icon" class="app-icon" />
+        <div class="brand-meta">
+          <span class="badge">100% Offline-First · Zero Tracking</span>
+          <h1>Privacy Policy — Invoice Gen</h1>
+          <p class="subtitle">Commercial Invoice &amp; Billing Workstation by OctaTech</p>
+        </div>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Application</span>
+          <span class="meta-value">Invoice Gen</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Package ID</span>
+          <span class="meta-value"><code>com.octatech.invoicegen</code></span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Developer</span>
+          <span class="meta-value">OctaTech (Rushikesh Narule)</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Effective Date</span>
+          <span class="meta-value">November 30, 2026</span>
+        </div>
+      </div>
+
+      <div class="summary-banner">
+        <strong>Plain-Language Summary:</strong> Invoice Gen is an offline-first billing application. All invoices, customer lists, product catalogs, business tax details, logos, signatures, and financial totals are stored <strong>exclusively on your device</strong>. OctaTech does <strong>not</strong> collect, upload, sell, rent, or track your business or client data.
+      </div>
+    </header>
+
+    <article class="content-card">
+      <section id="overview">
+        <h2><span class="num">1</span> Scope &amp; Developer Information</h2>
+        <p>
+          This Privacy Policy explains how <strong>OctaTech</strong> ("we", "our", or "us") handles information in connection with the <strong>Invoice Gen</strong> software application across Android (<code>com.octatech.invoicegen</code>), Windows, macOS, and Web.
+        </p>
+        <p>
+          By installing or using Invoice Gen, you agree to the practices described in this Privacy Policy.
+        </p>
+      </section>
+
+      <section id="data-storage">
+        <h2><span class="num">2</span> Information You Create &amp; Local-Only Storage</h2>
+        <p>
+          When you use Invoice Gen to prepare commercial invoices and manage billing, you may enter business and customer information directly into the app, such as:
+        </p>
+        <ul>
+          <li><strong>Business Profile Details:</strong> Business name, address, phone number, email, tax identifiers (GSTIN, PAN, EIN, State Tax ID), bank account details, UPI ID, and uploaded branding images (logo, signature, rubber stamp).</li>
+          <li><strong>Client &amp; Product Records:</strong> Customer names, billing/shipping addresses, contact numbers, emails, tax numbers, and product/service pricing catalogs.</li>
+          <li><strong>Invoice &amp; Payment Records:</strong> Line items, quantities, tax rates, discounts, payment status, and generated PDF or Excel (<code>.xlsx</code>) documents.</li>
+        </ul>
+        <p>
+          <strong>We do not receive or store any of this data on external servers.</strong> Everything listed above remains strictly in local application storage on your device and in backup/export files you create yourself.
+        </p>
+      </section>
+
+      <section id="network-services">
+        <h2><span class="num">3</span> Optional Network Requests &amp; Data Collected</h2>
+        <p>
+          Invoice Gen works offline for day-to-day invoicing. Limited network requests occur only in the specific situations listed below:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>Endpoint / Service</th>
+                <th>Data Transmitted</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>License Verification</strong> (if using cloud key)</td>
+                <td>Netlify Serverless Function (<code>rushi-invoice-templates.netlify.app</code>)</td>
+                <td>User-entered license key and a non-personal device identifier</td>
+                <td>Validate commercial license activation and seat allotment. Offline checksum keys make zero network calls.</td>
+              </tr>
+              <tr>
+                <td><strong>Template Sync</strong> (optional)</td>
+                <td>Netlify Static Host (<code>rushi-invoice-templates.netlify.app</code>)</td>
+                <td>Standard HTTP GET request (no personal or invoice data)</td>
+                <td>Fetch public CSS stylesheet files for optional invoice templates.</td>
+              </tr>
+              <tr>
+                <td><strong>App Update Check</strong> (optional)</td>
+                <td>GitHub Releases API (<code>api.github.com</code>)</td>
+                <td>Standard HTTP GET request (no personal or invoice data)</td>
+                <td>Check if a newer software release is available.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          We do <strong>not</strong> use third-party advertising SDKs, analytics trackers (such as Google Analytics for Firebase or Meta Pixel), crash-reporting ad networks, or user profiling services.
+        </p>
+      </section>
+
+      <section id="permissions">
+        <h2><span class="num">4</span> Android App Permissions</h2>
+        <p>
+          On Android, Invoice Gen requests only the permissions required to deliver core offline billing, exporting, and sharing functionality:
+        </p>
+        <ul>
+          <li><strong>Internet Access (<code>INTERNET</code>):</strong> Used strictly for optional license verification, template sync, and update availability checks.</li>
+          <li><strong>Local File Access &amp; Sharing (<code>READ_EXTERNAL_STORAGE</code> / <code>WRITE_EXTERNAL_STORAGE</code> on legacy Android versions, and app cache/documents storage):</strong> Used strictly when you tap <em>Save PDF</em>, <em>Export Excel</em>, <em>Export Backup</em>, <em>Restore Backup</em>, or upload a logo/signature image from your device.</li>
+          <li><strong>System Share &amp; Email Intents:</strong> When you choose to share an invoice via WhatsApp, email (<code>mailto:</code>), or another installed application, Invoice Gen hands the exported file directly to your device's system share sheet at your explicit command.</li>
+        </ul>
+      </section>
+
+      <section id="data-sharing">
+        <h2><span class="num">5</span> Data Sharing &amp; Third-Party Disclosure</h2>
+        <p>
+          We do not sell, trade, rent, or disclose your personal or business information to third parties.
+        </p>
+        <p>
+          When you manually export or share a PDF invoice, Excel workbook, or backup file using your device's share sheet or messaging apps, that transfer is initiated solely by you and is governed by the privacy policy of the third-party app or recipient you choose.
+        </p>
+      </section>
+
+      <section id="retention-deletion">
+        <h2><span class="num">6</span> Data Retention &amp; Deletion Controls</h2>
+        <p>
+          Because your invoices, client directory, products, and business profile are stored locally on your device, you retain 100% control over them:
+        </p>
+        <ul>
+          <li><strong>In-App Deletion:</strong> You may edit or delete individual invoices, clients, products, or branding assets inside the app at any time.</li>
+          <li><strong>Complete Local Removal:</strong> Clearing app storage in Android Settings or uninstalling Invoice Gen permanently deletes all locally stored app data. (Previously exported PDF/Excel/backup files in your Downloads or Documents folders remain under your device file manager control.)</li>
+          <li><strong>License Records Deletion:</strong> If you activated a cloud license key and wish to have its activation or device-binding record removed from our licensing server, email us at <a href="mailto:rushikeshnarule3320@gmail.com">rushikeshnarule3320@gmail.com</a> with your license key and we will delete it within 7 business days.</li>
+        </ul>
+      </section>
+
+      <section id="security">
+        <h2><span class="num">7</span> Security Practices</h2>
+        <p>
+          We design Invoice Gen with security and privacy by default:
+        </p>
+        <ul>
+          <li>All optional network communication uses encrypted HTTPS (TLS).</li>
+          <li>User-entered links and custom template styles are strictly sanitized against malicious scripts or unsafe protocols.</li>
+          <li>Local JSON backup imports and system storage parsing protect against prototype-pollution tampering.</li>
+        </ul>
+      </section>
+
+      <section id="children">
+        <h2><span class="num">8</span> Children's Privacy</h2>
+        <p>
+          Invoice Gen is a commercial billing and accounting productivity tool intended for businesses and adult professionals. It is not directed at children under the age of 13 (or the applicable age of digital consent in your jurisdiction), and we do not knowingly collect personal information from children.
+        </p>
+      </section>
+
+      <section id="changes">
+        <h2><span class="num">9</span> Changes to This Privacy Policy</h2>
+        <p>
+          We may update this Privacy Policy from time to time to reflect app updates or legal requirements. Any updates will be posted on this page with an updated <strong>Effective Date</strong> at the top.
+        </p>
+      </section>
+
+      <section id="contact">
+        <h2><span class="num">10</span> Contact Us</h2>
+        <p>
+          If you have any questions, privacy requests, or data-deletion inquiries regarding Invoice Gen, please contact the developer directly:
+        </p>
+        <div class="contact-box">
+          <p><strong>Developer / Publisher:</strong> OctaTech (Rushikesh Narule)</p>
+          <p><strong>Application:</strong> Invoice Gen (<code>com.octatech.invoicegen</code>)</p>
+          <p><strong>Support &amp; Privacy Email:</strong> <a href="mailto:rushikeshnarule3320@gmail.com">rushikeshnarule3320@gmail.com</a></p>
+          <p><strong>Source &amp; Releases:</strong> <a href="https://github.com/rushikeshnarule/invoice-gen" target="_blank" rel="noopener noreferrer">github.com/rushikeshnarule/invoice-gen</a></p>
+        </div>
+      </section>
+    </article>
+
+    <footer class="footer">
+      © 2026 OctaTech · Invoice Gen · <a href="/terms">Terms of Service</a>
+    </footer>
+  </main>
+</body>
+</html>

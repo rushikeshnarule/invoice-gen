@@ -4,6 +4,19 @@ All notable changes to **Invoice Gen** are documented in this file.
 
 ---
 
+## [1.5.2] - 2026-12-05
+
+### 🎨 Theme Layout, HSN/SAC Column & Dynamic UPI QR Code Stability
+* **HSN/SAC & UPI QR Toggle Stability**: Moved `ThemeContext` persistence and system memory sync out of React state updaters into debounced effects and normalized boolean option overrides across `InvoiceEditor`, `ThemePicker`, `DynamicRemoteTheme`, and all 18 themes so rapid toggling never drops updates.
+* **Table, Footer & Signatory Alignment**: Fixed column widths and `nowrap` rules across built-in and remote themes (`DynamicRemoteTheme`, `Bold`, `Corporate`, `Modern`, `Construction Contractor`), aligned `.taxSummaryTable` styling in `Bold` and `Corporate`, anchored the Authorized Signatory block to the right when UPI QR is hidden, synced Contractor tax schedule HSN visibility, and prevented duplicate `"Only Only"` suffixes or dangling address commas.
+
+### 🔄 Cross-Platform In-App OTA Updater Hardening ("Already Running in Background" Fix)
+* **Windows**: Implemented full process tree termination (`taskkill /f /t`), `tasklist` exit wait loops, `app.releaseSingleInstanceLock()`, `server.closeAllConnections()`, and a custom NSIS `customCheckAppRunning` macro in `build/installer.nsh`, eliminating background-process file lock errors during both silent `/S` and interactive updates.
+* **macOS**: Added `process.arch` detection (`arm64` / `x64`), `.asar` write-access preflight checks with quarantine attribute removal, safe `pkill -x` shutdown, automatic `.dmg` mount/`ditto` install and relaunch fallback for read-only app bundles, plus synced `.asar` / `.dmg` / `.zip` / `.pkg` CI builds.
+* **Android**: Bumped Android build metadata to `versionCode 8` / `versionName "1.5.2"`, enforced a single-launch APK installer flow (fixing duplicate `installApk` invocations), added download concurrency locking, `.part` atomic staging, and ZIP/APK integrity verification before launching `PackageInstaller`.
+
+---
+
 ## [1.5.1.2] - 2026-11-27
 
 ### ✨ Invoice Editor Top Bar Refinement & Maintenance Release

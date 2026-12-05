@@ -178,11 +178,14 @@
 .table th.numCol,
 .table td.numCol {
   text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .table th.centerCol,
 .table td.centerCol {
   text-align: center;
+  white-space: nowrap;
 }
 
 .table tr {

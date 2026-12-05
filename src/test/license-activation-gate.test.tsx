@@ -100,4 +100,20 @@ describe('Strict Adobe-Grade License Activation Gate Suite', () => {
     expect(screen.queryByText('Invoices')).not.toBeInTheDocument();
     expect(screen.queryByText('Templates')).not.toBeInTheDocument();
   });
+
+  it('automatically unlocks App without license gate on Android APK/Play Store runtime', async () => {
+    (window as unknown as { invoiceAndroid?: { isAndroidApp: () => boolean } }).invoiceAndroid = {
+      isAndroidApp: () => true,
+    };
+
+    try {
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.queryByText('Commercial License Required')).not.toBeInTheDocument();
+      });
+    } finally {
+      delete (window as unknown as { invoiceAndroid?: unknown }).invoiceAndroid;
+    }
+  });
 });

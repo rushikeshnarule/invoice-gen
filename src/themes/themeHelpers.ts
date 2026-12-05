@@ -160,3 +160,26 @@ export function getNumberFormat(data: InvoiceRenderData, options?: ThemeOptions)
     ? options.numberFormat
     : 'en-IN';
 }
+
+/**
+ * Join non-empty address segments cleanly without dangling commas or hyphens.
+ */
+export function formatAddressLine(
+  parts: Array<string | undefined | null>,
+  pincode?: string | null,
+  separator = ' - '
+): string {
+  const base = parts.map((p) => (p || '').trim()).filter(Boolean).join(', ');
+  const pin = (pincode || '').trim();
+  if (base && pin) return `${base}${separator}${pin}`;
+  return base || pin;
+}
+
+/**
+ * Ensure words string ends with a single "Only" without duplicating "Only Only".
+ */
+export function ensureOnlySuffix(words: string): string {
+  const trimmed = (words || '').trim();
+  if (!trimmed) return '';
+  return /\bonly$/i.test(trimmed) ? trimmed : `${trimmed} Only`;
+}

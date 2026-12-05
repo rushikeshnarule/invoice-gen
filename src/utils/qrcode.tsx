@@ -49,7 +49,8 @@ export function QRCodeView({
   size?: number;
   className?: string;
 }) {
-  if (!data || !data.trim()) return null;
+  if (!data || typeof data !== 'string' || !data.trim()) return null;
+  const safeSize = Math.max(24, Number(size) || 110);
 
   // If data is a base64 or URL image, render as image directly
   if (
@@ -64,8 +65,8 @@ export function QRCodeView({
         alt="Payment QR Code"
         className={className}
         style={{
-          width: size,
-          height: size,
+          width: safeSize,
+          height: safeSize,
           objectFit: 'contain',
           backgroundColor: '#ffffff',
           padding: '2px',
@@ -77,7 +78,7 @@ export function QRCodeView({
     );
   }
 
-  const svg = generateQRCodeSvg(data, size);
+  const svg = generateQRCodeSvg(data, safeSize);
   if (!svg) return null;
 
   return (
@@ -85,8 +86,8 @@ export function QRCodeView({
       className={className}
       style={{
         display: 'inline-block',
-        width: size,
-        height: size,
+        width: safeSize,
+        height: safeSize,
         backgroundColor: '#ffffff',
         padding: '2px',
         borderRadius: '4px',
