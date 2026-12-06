@@ -384,5 +384,41 @@ describe("Update Service Suite", () => {
       expect(installMock).not.toHaveBeenCalled();
       expect(states).toContain("downloaded");
     });
+
+    it("deduplicates concurrent runInAppUpdate calls so double-clicks never spawn multiple updaters", async () => {
+      let resolveDownload!: (val: { success: boolean; filePath: string }) => void;
+      const downloadMock = vi.fn(
+        () =>
+          new Promise<{ success: boolean; filePath: string }>((resolve) => {
+            resolveDownload = resolve;
+          })
+      );
+      const installMock = vi.fn(async () => ({ success: true }));
+
+      (window as unknown as { invoiceDesktop?: unknown }).invoiceDesktop = {
+        isDesktop: true,
+        platform: "win32",
+        downloadUpdate: downloadMock,
+        installUpdate: installMock,
+      };
+
+      const asarAsset: ReleaseAsset = {
+        name: "Invoice-Gen-Update-1.5.4.asar",
+        size: 30000000,
+        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.4/Invoice-Gen-Update-1.5.4.asar",
+        contentType: "application/octet-stream",
+      };
+
+      const p1 = runInAppUpdate({ asset: asarAsset, assets: [asarAsset], installDelayMs: 0 });
+      const p2 = runInAppUpdate({ asset: asarAsset, assets: [asarAsset], installDelayMs: 0 });
+
+      expect(downloadMock).toHaveBeenCalledTimes(1);
+      resolveDownload({ success: true, filePath: "C:\\Temp\\Invoice-Gen-Update-1.5.4.asar" });
+
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.success).toBe(true);
+      expect(r2.success).toBe(true);
+      expect(installMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

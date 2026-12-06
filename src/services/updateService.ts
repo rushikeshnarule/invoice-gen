@@ -52,7 +52,7 @@ export function getAppVersion(): string {
   if (typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__) {
     return String(__APP_VERSION__).replace(/^v/i, "").trim();
   }
-  return "1.5.3";
+  return "1.5.4";
 }
 
 export const CURRENT_APP_VERSION = getAppVersion();
@@ -499,11 +499,31 @@ export async function installUpdate(filePath: string): Promise<{ success: boolea
   return { success: false, error: "Auto-install is available on Windows, macOS, and Android editions" };
 }
 
+let activeInAppUpdatePromise: Promise<{ success: boolean; filePath?: string; usedAsset: ReleaseAsset; error?: string }> | null = null;
+
 /**
  * Downloads and triggers installation for an update asset, automatically falling
  * back once to the platform installer (.exe / .pkg / .dmg) if an .asar hot-update fails.
+ * Deduplicates concurrent triggers so double-clicks never spawn multiple updaters or windows.
  */
 export async function runInAppUpdate(options: {
+  asset: ReleaseAsset;
+  assets?: ReleaseAsset[];
+  installDelayMs?: number;
+  onProgress?: (progress: DownloadProgress) => void;
+  onStateChange?: (state: "downloading" | "downloaded" | "installing", filePath?: string) => void;
+}): Promise<{ success: boolean; filePath?: string; usedAsset: ReleaseAsset; error?: string }> {
+  if (activeInAppUpdatePromise) {
+    return activeInAppUpdatePromise;
+  }
+  const run = executeInAppUpdate(options).finally(() => {
+    activeInAppUpdatePromise = null;
+  });
+  activeInAppUpdatePromise = run;
+  return run;
+}
+
+async function executeInAppUpdate(options: {
   asset: ReleaseAsset;
   assets?: ReleaseAsset[];
   installDelayMs?: number;

@@ -605,11 +605,12 @@ function closeLocalServer() {
   } catch {}
 }
 
+let installInProgress = false;
+let isQuittingForUpdate = false;
+
 function shutdownForUpdate() {
+  isQuittingForUpdate = true;
   closeLocalServer();
-  try {
-    app.releaseSingleInstanceLock();
-  } catch {}
   BrowserWindow.getAllWindows().forEach((w) => {
     try {
       w.destroy();
@@ -617,7 +618,7 @@ function shutdownForUpdate() {
   });
   setTimeout(() => {
     app.exit(0);
-  }, 150);
+  }, 50);
 }
 
 function setupApplicationMenu() {
@@ -715,6 +716,12 @@ function setupApplicationMenu() {
 }
 
 async function createWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
   const baseAppPath = app.getAppPath();
   let distPath = path.join(baseAppPath, 'dist');
   if (!fs.existsSync(distPath) || !fs.existsSync(path.join(distPath, 'index.html'))) {
@@ -1264,29 +1271,95 @@ function escapeShellDoubleQuoted(value) {
   return String(value).replace(/(["\\$`])/g, '\\$1');
 }
 
-function buildWindowsKillWaitBlock() {
-  return `:: Force kill parent Electron process tree and any lingering instances
-taskkill /f /t /pid %PARENT_PID% >nul 2>&1
-taskkill /f /t /im "%EXE_NAME%" >nul 2>&1
-taskkill /f /t /im "Invoice Gen.exe" >nul 2>&1
+function escapePsSingleQuoted(value) {
+  return String(value).replace(/'/g, "''");
+}
 
-:: Poll up to 20 iterations until all matching Electron processes exit
-set WAIT_COUNT=0
-:WAIT_EXIT_LOOP
-set /a WAIT_COUNT+=1
-set "STILL_RUNNING=0"
-tasklist /FI "IMAGENAME eq %EXE_NAME%" /FO CSV /NH 2>nul | findstr /B /I /C:"\\"%EXE_NAME%\\"" >nul 2>&1
-if not errorlevel 1 set "STILL_RUNNING=1"
-tasklist /FI "IMAGENAME eq Invoice Gen.exe" /FO CSV /NH 2>nul | findstr /B /I /C:"\\"Invoice Gen.exe\\"" >nul 2>&1
-if not errorlevel 1 set "STILL_RUNNING=1"
-if "!STILL_RUNNING!"=="0" goto PROC_EXITED
-taskkill /f /t /pid %PARENT_PID% >nul 2>&1
-taskkill /f /t /im "%EXE_NAME%" >nul 2>&1
-taskkill /f /t /im "Invoice Gen.exe" >nul 2>&1
-if !WAIT_COUNT! geq 20 goto PROC_EXITED
-ping -n 2 127.0.0.1 >nul
-goto WAIT_EXIT_LOOP
-:PROC_EXITED`;
+function buildWindowsPsProcessWaitBlock(parentPid, appExe) {
+  return `$ErrorActionPreference = 'SilentlyContinue'
+$ParentPid = ${Number(parentPid) || 0}
+$AppExe = '${escapePsSingleQuoted(appExe)}'
+$AppDir = Split-Path -Parent $AppExe
+
+# Wait briefly for graceful Electron exit, then terminate any remaining instances without cmd/tasklist/findstr
+for ($i = 0; $i -lt 30; $i++) {
+  $running = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.ProcessId -eq $ParentPid -or
+    ($_.ExecutablePath -and (
+      $_.ExecutablePath.Equals($AppExe, [System.StringComparison]::OrdinalIgnoreCase) -or
+      ($AppDir -and $_.ExecutablePath.StartsWith($AppDir + '\\', [System.StringComparison]::OrdinalIgnoreCase)) -or
+      $_.Name.Equals('Invoice Gen.exe', [System.StringComparison]::OrdinalIgnoreCase) -or
+      $_.Name.Equals('Invoice Gen US Edition.exe', [System.StringComparison]::OrdinalIgnoreCase)
+    ))
+  })
+  if ($running.Count -eq 0) { break }
+  if ($i -ge 1) {
+    foreach ($proc in $running) {
+      Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+  }
+  Start-Sleep -Milliseconds 250
+}`;
+}
+
+function launchHiddenWindowsUpdater(ps1Content, prefix) {
+  const stamp = Date.now();
+  const ps1Path = path.join(os.tmpdir(), `${prefix}-${stamp}.ps1`);
+  const vbsPath = path.join(os.tmpdir(), `${prefix}-${stamp}.vbs`);
+  const bodyWithVbs = ps1Content.replace('__VBS_PATH__', escapePsSingleQuoted(vbsPath));
+
+  // UTF-8 BOM ensures Windows PowerShell 5.1 preserves any non-ASCII user profile path
+  fs.writeFileSync(ps1Path, '\uFEFF' + bodyWithVbs, 'utf8');
+
+  const psArgs = [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    ps1Path,
+  ];
+  const wscriptPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
+
+  if (originalFs.existsSync(wscriptPath)) {
+    const vbsContent = [
+      'If WScript.Arguments.Count > 0 Then',
+      '  Set sh = CreateObject("WScript.Shell")',
+      '  q = Chr(34)',
+      '  sh.Run "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File " & q & WScript.Arguments(0) & q, 0, False',
+      'End If',
+      '',
+    ].join('\r\n');
+    fs.writeFileSync(vbsPath, vbsContent, 'ascii');
+
+    const child = spawn(wscriptPath, ['//B', '//Nologo', vbsPath, ps1Path], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.on('error', () => {
+      try { originalFs.unlinkSync(vbsPath); } catch {}
+      try {
+        const fallbackChild = spawn('powershell.exe', psArgs, {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        fallbackChild.unref();
+      } catch {}
+    });
+    child.unref();
+    return;
+  }
+
+  const child = spawn('powershell.exe', psArgs, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  child.unref();
 }
 
 function buildDarwinKillWaitBlock() {
@@ -1323,6 +1396,9 @@ done`;
 }
 
 ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
+  if (installInProgress) {
+    return { success: false, error: 'An update installation is already in progress' };
+  }
   if (!filePath) {
     return { success: false, error: 'Update package file not specified' };
   }
@@ -1346,6 +1422,8 @@ ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
     return { success: false, error: 'Unsupported file extension for update package' };
   }
 
+  installInProgress = true;
+  let didScheduleShutdown = false;
   try {
     const isWin = process.platform === 'win32';
     const isDarwin = process.platform === 'darwin';
@@ -1386,61 +1464,56 @@ ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
           };
         }
 
-        // Windows updater: detached helper script waits for parent process tree to exit,
-        // copies updated app.asar into place (using UAC only if Program Files blocks normal writes),
-        // relaunches application directly, and cleans up.
-        const updaterBat = path.join(os.tmpdir(), `invoice-gen-update-${Date.now()}.cmd`);
+        // Zero-CMD Windows updater: wscript.exe launches hidden PowerShell which waits for
+        // parent exit cleanly without cmd/tasklist/findstr or console flashing, copies app.asar,
+        // and relaunches a single --updated instance.
         const appExe = process.execPath;
         const parentPid = process.pid;
-        const exeName = path.basename(appExe);
-        const cleanNewAsar = resolvedPath.replace(/"/g, '');
-        const cleanTargetAsar = targetAsar.replace(/"/g, '');
-        const cleanAppExe = appExe.replace(/"/g, '');
+        const psContent = `${buildWindowsPsProcessWaitBlock(parentPid, appExe)}
 
-        const batContent = `@echo off
-setlocal enabledelayedexpansion
-set "PARENT_PID=${parentPid}"
-set "EXE_NAME=${exeName}"
-set "NEW_ASAR=${cleanNewAsar}"
-set "TARGET_ASAR=${cleanTargetAsar}"
-set "APP_EXE=${cleanAppExe}"
+$NewAsar = '${escapePsSingleQuoted(resolvedPath)}'
+$TargetAsar = '${escapePsSingleQuoted(targetAsar)}'
+$VbsPath = '__VBS_PATH__'
+$copied = $false
+$accessDenied = $false
 
-${buildWindowsKillWaitBlock()}
+for ($try = 0; $try -lt 20; $try++) {
+  try {
+    [System.IO.File]::Copy($NewAsar, $TargetAsar, $true)
+    if ((Test-Path -LiteralPath $TargetAsar) -and ((Get-Item -LiteralPath $TargetAsar).Length -eq (Get-Item -LiteralPath $NewAsar).Length)) {
+      $copied = $true
+      break
+    }
+  } catch [System.UnauthorizedAccessException] {
+    $accessDenied = $true
+    break
+  } catch {}
+  Start-Sleep -Milliseconds 250
+}
 
-set RETRY=0
-:RETRY_LOOP
-set /a RETRY+=1
-copy /y "%NEW_ASAR%" "%TARGET_ASAR%" >nul 2>&1
-if not errorlevel 1 goto DONE
-if !RETRY! geq 12 goto TRY_ELEVATED
-ping -n 2 127.0.0.1 >nul
-goto RETRY_LOOP
+if (-not $copied -and $accessDenied) {
+  try {
+    $q = [char]34
+    $copyArg = '/c copy /y ' + $q + $NewAsar + $q + ' ' + $q + $TargetAsar + $q
+    $elev = Start-Process -FilePath 'cmd.exe' -ArgumentList $copyArg -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+    if ($elev -and $elev.ExitCode -eq 0 -and (Test-Path -LiteralPath $TargetAsar) -and ((Get-Item -LiteralPath $TargetAsar).Length -eq (Get-Item -LiteralPath $NewAsar).Length)) {
+      $copied = $true
+    }
+  } catch {}
+}
 
-:TRY_ELEVATED
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { $q = [char]34; $arg = '/c copy /y ' + $q + $env:NEW_ASAR + $q + ' ' + $q + $env:TARGET_ASAR + $q; $p = Start-Process -FilePath cmd.exe -ArgumentList $arg -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }" >nul 2>&1
-if not errorlevel 1 goto DONE
-goto FAILED
-
-:DONE
-del /f /q "%NEW_ASAR%" >nul 2>&1
-start "" "%APP_EXE%" --updated
-(goto) 2>nul & del "%~f0"
-exit /b 0
-
-:FAILED
-start "" "%APP_EXE%" --updated
-(goto) 2>nul & del "%~f0"
-exit /b 1
+if ($copied) {
+  Remove-Item -LiteralPath $NewAsar -Force -ErrorAction SilentlyContinue
+}
+if ($VbsPath) { Remove-Item -LiteralPath $VbsPath -Force -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath $AppExe) {
+  Start-Process -FilePath $AppExe -ArgumentList '--updated' -WindowStyle Normal
+}
+Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
 `;
-        fs.writeFileSync(updaterBat, batContent, 'utf8');
+        launchHiddenWindowsUpdater(psContent, 'invoice-gen-update');
 
-        const child = spawn('cmd.exe', ['/c', updaterBat], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        });
-        child.unref();
-
+        didScheduleShutdown = true;
         shutdownForUpdate();
         return { success: true };
       }
@@ -1498,6 +1571,7 @@ exit 1
         });
         child.unref();
 
+        didScheduleShutdown = true;
         shutdownForUpdate();
         return { success: true };
       }
@@ -1506,47 +1580,32 @@ exit 1
     // ─── Format 2: Windows Installer Fallback (Silent Mode /S for Setup, Direct Launch for Portable) ───
     if (isWin && ext === '.exe') {
       const isSetup = path.basename(resolvedPath).toLowerCase().includes('setup');
-      const updaterBat = path.join(os.tmpdir(), `invoice-gen-installer-${Date.now()}.cmd`);
       const parentPid = process.pid;
       const appExe = process.execPath;
-      const exeName = path.basename(appExe);
-      const cleanInstaller = resolvedPath.replace(/"/g, '');
-      const cleanAppExe = appExe.replace(/"/g, '');
 
-      const launchBlock = isSetup
-        ? `:: Launch Setup installer silently (preserving AppData and user memory) and wait for completion
-start "" /wait "%INSTALLER%" /S /KEEP_APP_DATA
+      const psLaunchBlock = isSetup
+        ? `$Installer = '${escapePsSingleQuoted(resolvedPath)}'
+$VbsPath = '__VBS_PATH__'
+$proc = Start-Process -FilePath $Installer -ArgumentList '/S','/KEEP_APP_DATA' -WindowStyle Hidden -Wait -PassThru
+Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
+if ($VbsPath) { Remove-Item -LiteralPath $VbsPath -Force -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath $AppExe) {
+  Start-Process -FilePath $AppExe -ArgumentList '--updated' -WindowStyle Normal
+}
+Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue`
+        : `$Installer = '${escapePsSingleQuoted(resolvedPath)}'
+$VbsPath = '__VBS_PATH__'
+Start-Process -FilePath $Installer -WindowStyle Normal
+if ($VbsPath) { Remove-Item -LiteralPath $VbsPath -Force -ErrorAction SilentlyContinue }
+Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue`;
 
-:: Relaunch updated application
-start "" "%APP_EXE%" --updated
+      const psContent = `${buildWindowsPsProcessWaitBlock(parentPid, appExe)}
 
-:: Cleanup Setup installer and script
-del /f /q "%INSTALLER%" >nul 2>&1`
-        : `:: Launch portable executable without /wait and do not delete the live running exe
-start "" "%INSTALLER%"`;
-
-      const batContent = `@echo off
-setlocal enabledelayedexpansion
-set "PARENT_PID=${parentPid}"
-set "EXE_NAME=${exeName}"
-set "INSTALLER=${cleanInstaller}"
-set "APP_EXE=${cleanAppExe}"
-
-${buildWindowsKillWaitBlock()}
-
-${launchBlock}
-(goto) 2>nul & del "%~f0"
-exit /b 0
+${psLaunchBlock}
 `;
-      fs.writeFileSync(updaterBat, batContent, 'utf8');
+      launchHiddenWindowsUpdater(psContent, 'invoice-gen-installer');
 
-      const child = spawn('cmd.exe', ['/c', updaterBat], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-      });
-      child.unref();
-
+      didScheduleShutdown = true;
       shutdownForUpdate();
       return { success: true };
     }
@@ -1612,6 +1671,7 @@ ${installBlock}
       });
       child.unref();
 
+      didScheduleShutdown = true;
       shutdownForUpdate();
       return { success: true };
     }
@@ -1621,16 +1681,22 @@ ${installBlock}
       stdio: 'ignore',
     });
     child.unref();
+    didScheduleShutdown = true;
     shutdownForUpdate();
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
+  } finally {
+    if (!didScheduleShutdown) {
+      installInProgress = false;
+    }
   }
 });
 
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {
+  if (isQuittingForUpdate) return;
   if (!isMac) {
     closeLocalServer();
     app.quit();

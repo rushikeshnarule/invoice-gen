@@ -4,6 +4,15 @@ All notable changes to **Invoice Gen** are documented in this file.
 
 ---
 
+## [1.5.4] - 2026-12-06
+
+### ⚡ Zero-Flash Windows In-App Updater & Single-Window Reliability
+* **Eliminated Flashing CMD Windows & `findstr` Pipe Deadlocks (`electron/main.cjs`, `build/installer.nsh`)**: Replaced detached `cmd.exe` batch scripts (`taskkill`, `tasklist | findstr`, `ping` loops) with a hidden `wscript.exe` (`WScript.Shell.Run ..., 0, False`) + native PowerShell (`Get-CimInstance`/`Stop-Process` and `[System.IO.File]::Copy`) updater. Eliminates both the rapid CMD open/close loop under `DETACHED_PROCESS` and the hung `findstr /B /I /C:"\"Invoice Gen.exe\""` console deadlock that stalled `.asar` replacement.
+* **Eliminated Duplicate Windows & Concurrent Updater Launches (`electron/main.cjs`, `updateService.ts`)**: Removed the premature `app.releaseSingleInstanceLock()` race from `shutdownForUpdate()`, guarded `createWindow()` against duplicate `BrowserWindow` instances, added an in-process `installInProgress` lock (`desktop:install-update`), and deduplicated concurrent `runInAppUpdate()` triggers in the renderer.
+* **NSIS & Cross-Platform `v1.5.4` Sync**: Excluded unused `node_modules` build/Android trees from Electron packaging (`!node_modules/**/*`, eliminating `app.asar.unpacked` 260-char `MAX_PATH` upgrade aborts), cleaned legacy `app.asar.unpacked` in `build/installer.nsh` before `uninstallOldVersion`, replaced `tasklist | findstr` polling with PowerShell cleanup via `nsExec`, synced Android metadata (`versionCode 10`, `versionName "1.5.4"`), and cleaned up stuck legacy updater processes on local Windows installation.
+
+---
+
 ## [1.5.3] - 2026-12-05
 
 ### 🛡️ Seamless APK-Style In-Place Updates (Zero Re-Setup, 100% Data Preserved)

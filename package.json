@@ -1,7 +1,7 @@
 {
   "name": "invoice-gen",
   "private": true,
-  "version": "1.5.3",
+  "version": "1.5.4",
   "description": "Commercial Invoice & Billing Workstation",
   "author": "Invoice Gen",
   "type": "module",
@@ -59,7 +59,8 @@
       "dist/**/*",
       "electron/**/*",
       "public/**/*",
-      "build/**/*"
+      "build/**/*",
+      "!node_modules/**/*"
     ],
     "asar": true,
     "nodeGypRebuild": false,
