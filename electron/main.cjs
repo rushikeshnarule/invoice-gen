@@ -1464,54 +1464,163 @@ ipcMain.handle('desktop:install-update', async (_event, { filePath }) => {
           };
         }
 
-        // Zero-CMD Windows updater: wscript.exe launches hidden PowerShell which waits for
-        // parent exit cleanly without cmd/tasklist/findstr or console flashing, copies app.asar,
-        // and relaunches a single --updated instance.
+        // Zero-CMD / Zero-Script Windows updater: runs inside our own GUI-subsystem binary
+        // with ELECTRON_RUN_AS_NODE=1 (no cmd.exe, no .vbs, no .ps1, no conhost flashes),
+        // atomically swaps app.asar via original-fs once locks release, and relaunches --updated.
         const appExe = process.execPath;
         const parentPid = process.pid;
-        const psContent = `${buildWindowsPsProcessWaitBlock(parentPid, appExe)}
+        const knownPids = Array.from(
+          new Set(
+            [
+              parentPid,
+              ...(typeof app.getAppMetrics === 'function'
+                ? app.getAppMetrics().map((m) => m && m.pid).filter(Boolean)
+                : []),
+            ]
+          )
+        );
+        const workerPath = path.join(os.tmpdir(), `ig-asar-updater-${Date.now()}.cjs`);
+        const workerContent = `'use strict';
+const ofs = require('original-fs');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
 
-$NewAsar = '${escapePsSingleQuoted(resolvedPath)}'
-$TargetAsar = '${escapePsSingleQuoted(targetAsar)}'
-$VbsPath = '__VBS_PATH__'
-$copied = $false
-$accessDenied = $false
+const KNOWN_PIDS = ${JSON.stringify(knownPids)};
+const PARENT_PID = ${Number(parentPid) || 0};
+const NEW_ASAR = ${JSON.stringify(resolvedPath)};
+const TARGET_ASAR = ${JSON.stringify(targetAsar)};
+const APP_EXE = ${JSON.stringify(appExe)};
+const SELF_SCRIPT = __filename;
 
-for ($try = 0; $try -lt 20; $try++) {
+function isPidAlive(pid) {
+  if (!pid || pid === process.pid) return false;
   try {
-    [System.IO.File]::Copy($NewAsar, $TargetAsar, $true)
-    if ((Test-Path -LiteralPath $TargetAsar) -and ((Get-Item -LiteralPath $TargetAsar).Length -eq (Get-Item -LiteralPath $NewAsar).Length)) {
-      $copied = $true
-      break
-    }
-  } catch [System.UnauthorizedAccessException] {
-    $accessDenied = $true
-    break
-  } catch {}
-  Start-Sleep -Milliseconds 250
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err && err.code === 'EPERM';
+  }
 }
 
-if (-not $copied -and $accessDenied) {
+function anyKnownAlive() {
+  return KNOWN_PIDS.some(isPidAlive);
+}
+
+function canOpenForWrite() {
   try {
-    $q = [char]34
-    $copyArg = '/c copy /y ' + $q + $NewAsar + $q + ' ' + $q + $TargetAsar + $q
-    $elev = Start-Process -FilePath 'cmd.exe' -ArgumentList $copyArg -Verb RunAs -WindowStyle Hidden -Wait -PassThru
-    if ($elev -and $elev.ExitCode -eq 0 -and (Test-Path -LiteralPath $TargetAsar) -and ((Get-Item -LiteralPath $TargetAsar).Length -eq (Get-Item -LiteralPath $NewAsar).Length)) {
-      $copied = $true
+    if (!ofs.existsSync(TARGET_ASAR)) return true;
+    const fd = ofs.openSync(TARGET_ASAR, 'r+');
+    ofs.closeSync(fd);
+    return true;
+  } catch (err) {
+    if (err && (err.code === 'EACCES' || err.code === 'EPERM')) {
+      return 'EACCES';
     }
-  } catch {}
+    return false;
+  }
 }
 
-if ($copied) {
-  Remove-Item -LiteralPath $NewAsar -Force -ErrorAction SilentlyContinue
+function copyAtomic() {
+  const newStats = ofs.statSync(NEW_ASAR);
+  const stagingTarget = TARGET_ASAR + '.updating';
+  try {
+    ofs.copyFileSync(NEW_ASAR, stagingTarget);
+    ofs.renameSync(stagingTarget, TARGET_ASAR);
+  } catch {
+    try { if (ofs.existsSync(stagingTarget)) ofs.unlinkSync(stagingTarget); } catch {}
+    ofs.copyFileSync(NEW_ASAR, TARGET_ASAR);
+  }
+  const finalStats = ofs.statSync(TARGET_ASAR);
+  return finalStats.size === newStats.size;
 }
-if ($VbsPath) { Remove-Item -LiteralPath $VbsPath -Force -ErrorAction SilentlyContinue }
-if (Test-Path -LiteralPath $AppExe) {
-  Start-Process -FilePath $AppExe -ArgumentList '--updated' -WindowStyle Normal
+
+function tryElevatedCopy() {
+  try {
+    const psExe = path.join(process.env.SystemRoot || 'C:\\\\Windows', 'System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe');
+    const q = '"';
+    const copyCmd = '/c copy /y ' + q + NEW_ASAR + q + ' ' + q + TARGET_ASAR + q;
+    const psScript = "$arg = " + JSON.stringify(copyCmd) + "; $p = Start-Process -FilePath 'cmd.exe' -ArgumentList $arg -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode";
+    execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript], { windowsHide: true });
+    const newStats = ofs.statSync(NEW_ASAR);
+    const finalStats = ofs.statSync(TARGET_ASAR);
+    return finalStats.size === newStats.size;
+  } catch {
+    return false;
+  }
 }
-Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
+
+function relaunchAndExit() {
+  try {
+    const cleanEnv = { ...process.env };
+    delete cleanEnv.ELECTRON_RUN_AS_NODE;
+    if (ofs.existsSync(APP_EXE)) {
+      const child = spawn(APP_EXE, ['--updated'], {
+        detached: true,
+        stdio: 'ignore',
+        env: cleanEnv,
+        windowsHide: false,
+      });
+      child.unref();
+    }
+  } catch {}
+  try { if (ofs.existsSync(SELF_SCRIPT)) ofs.unlinkSync(SELF_SCRIPT); } catch {}
+  process.exit(0);
+}
+
+let ticks = 0;
+const timer = setInterval(() => {
+  ticks++;
+  if (ticks === 8) {
+    for (const pid of KNOWN_PIDS) {
+      if (isPidAlive(pid)) {
+        try { process.kill(pid, 'SIGKILL'); } catch {}
+      }
+    }
+  }
+
+  const writeState = canOpenForWrite();
+  if (writeState === 'EACCES') {
+    clearInterval(timer);
+    if (tryElevatedCopy()) {
+      try { ofs.unlinkSync(NEW_ASAR); } catch {}
+    }
+    relaunchAndExit();
+    return;
+  }
+
+  if ((!isPidAlive(PARENT_PID) && !anyKnownAlive() && writeState === true) || (ticks >= 12 && writeState === true)) {
+    clearInterval(timer);
+    try {
+      if (copyAtomic()) {
+        try { ofs.unlinkSync(NEW_ASAR); } catch {}
+      }
+    } catch (err) {
+      if (err && (err.code === 'EACCES' || err.code === 'EPERM')) {
+        if (tryElevatedCopy()) {
+          try { ofs.unlinkSync(NEW_ASAR); } catch {}
+        }
+      }
+    }
+    relaunchAndExit();
+    return;
+  }
+
+  if (ticks >= 50) {
+    clearInterval(timer);
+    relaunchAndExit();
+  }
+}, 200);
 `;
-        launchHiddenWindowsUpdater(psContent, 'invoice-gen-update');
+        fs.writeFileSync(workerPath, workerContent, 'utf8');
+
+        const workerEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+        const child = spawn(appExe, [workerPath], {
+          detached: true,
+          stdio: 'ignore',
+          env: workerEnv,
+          windowsHide: true,
+        });
+        child.unref();
 
         didScheduleShutdown = true;
         shutdownForUpdate();
@@ -1693,7 +1802,35 @@ ${installBlock}
   }
 });
 
-app.whenReady().then(createWindow);
+function cleanupStaleTempUpdaters() {
+  setTimeout(() => {
+    try {
+      const tmpDir = os.tmpdir();
+      const entries = originalFs.readdirSync(tmpDir);
+      const isPostUpdate = process.argv.includes('--updated');
+      const cutoff = Date.now() - 10 * 60 * 1000;
+      for (const name of entries) {
+        if (
+          /^(ig-asar-updater-|invoice-gen-update-|invoice-gen-installer-).+\.(cjs|cmd|vbs|ps1)$/i.test(name) ||
+          (isPostUpdate && /^Invoice-Gen-(Update|Setup).*\.(asar|exe|part)$/i.test(name))
+        ) {
+          const full = path.join(tmpDir, name);
+          try {
+            const st = originalFs.statSync(full);
+            if (isPostUpdate || st.mtimeMs < cutoff) {
+              originalFs.unlinkSync(full);
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+  }, 4000);
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  cleanupStaleTempUpdaters();
+});
 
 app.on('window-all-closed', () => {
   if (isQuittingForUpdate) return;

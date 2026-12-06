@@ -200,7 +200,7 @@ public class MainActivity extends BridgeActivity {
                     FileOutputStream output = null;
                     File partFile = null;
                     try {
-                        String appVersion = "1.5.4";
+                        String appVersion = "1.5.5";
                         try {
                             String pkgVersion = context.getPackageManager()
                                 .getPackageInfo(context.getPackageName(), 0).versionName;

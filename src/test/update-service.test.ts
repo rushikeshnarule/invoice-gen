@@ -403,9 +403,9 @@ describe("Update Service Suite", () => {
       };
 
       const asarAsset: ReleaseAsset = {
-        name: "Invoice-Gen-Update-1.5.4.asar",
+        name: "Invoice-Gen-Update-1.5.5.asar",
         size: 30000000,
-        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.4/Invoice-Gen-Update-1.5.4.asar",
+        downloadUrl: "https://github.com/rushikeshnarule/invoice-gen/releases/download/v1.5.5/Invoice-Gen-Update-1.5.5.asar",
         contentType: "application/octet-stream",
       };
 
@@ -413,7 +413,7 @@ describe("Update Service Suite", () => {
       const p2 = runInAppUpdate({ asset: asarAsset, assets: [asarAsset], installDelayMs: 0 });
 
       expect(downloadMock).toHaveBeenCalledTimes(1);
-      resolveDownload({ success: true, filePath: "C:\\Temp\\Invoice-Gen-Update-1.5.4.asar" });
+      resolveDownload({ success: true, filePath: "C:\\Temp\\Invoice-Gen-Update-1.5.5.asar" });
 
       const [r1, r2] = await Promise.all([p1, p2]);
       expect(r1.success).toBe(true);

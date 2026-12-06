@@ -4,6 +4,14 @@ All notable changes to **Invoice Gen** are documented in this file.
 
 ---
 
+## [1.5.5] - 2026-12-06
+
+### 🛡️ Pure GUI-Native Windows ASAR Updater (Zero Scripts, Zero AV Triggers)
+* **Pure `ELECTRON_RUN_AS_NODE=1` `.asar` Hot-Swap (`electron/main.cjs`)**: Eliminated `.cmd`, `.vbs`, `wscript.exe`, and `powershell.exe` entirely from normal Windows `.asar` updates. Instead, `Invoice Gen.exe` (a signed/trusted `SUBSYSTEM:WINDOWS` GUI executable) executes a short-lived Node worker (`ELECTRON_RUN_AS_NODE=1`) that polls `app.getAppMetrics()` PIDs cleanly in C++ without any console subsystem, verifies exclusive write access via `original-fs`, atomically swaps `app.asar.updating` -> `app.asar`, deletes temp artifacts cleanly, and relaunches `Invoice Gen.exe --updated` (with UAC fallback triggered only on `EACCES`/`EPERM`).
+* **Post-Update Temp Cleanup & Synced `v1.5.5` Across All Platforms**: Added startup `cleanupStaleTempUpdaters()` cleanup for `--updated` launches and synced Android (`versionCode 11`, `versionName "1.5.5"`), macOS DMGs/ZIPs, and Windows NSIS/Portable installers.
+
+---
+
 ## [1.5.4] - 2026-12-06
 
 ### ⚡ Zero-Flash Windows In-App Updater & Single-Window Reliability
